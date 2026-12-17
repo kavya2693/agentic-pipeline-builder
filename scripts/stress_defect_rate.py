@@ -29,10 +29,10 @@ AS_OF = date(2026, 2, 1)
 def score_frozen(baseline: Path, root: Path) -> dict[str, Any]:
     """Rules learned once on the baseline drop, frozen, and enforced on a dirtier drop."""
     catalog, base_frames = discover(baseline / "raw")
-    rules = validation.build_rules(catalog, base_frames, AS_OF)
+    rules = validation.build_rules(catalog, base_frames)
     frames = {t: load_raw(root / "raw" / s.file) for t, s in catalog.tables.items()}
     _, defects = evaluate.load_truth(root / "ground_truth")
-    dq = evaluate.score_flags(validation.run_rules(rules, catalog, frames), defects)
+    dq = evaluate.score_flags(validation.run_rules(rules, catalog, frames, AS_OF), defects)
     return {
         "dq_recall": dq["recall"],
         "row_precision": dq["row_precision"],
@@ -48,8 +48,8 @@ def score_drop(root: Path) -> dict[str, Any]:
     pk = sum(catalog.tables[t].primary_key == s["primary_key"] for t, s in truth["tables"].items())
     true_fk = {(f["table"], f["column"]) for f in truth["foreign_keys"]}
     found_fk = {(f.table, f.column) for f in catalog.foreign_keys}
-    rules = validation.build_rules(catalog, frames, AS_OF)
-    dq = evaluate.score_flags(validation.run_rules(rules, catalog, frames), defects)
+    rules = validation.build_rules(catalog, frames)
+    dq = evaluate.score_flags(validation.run_rules(rules, catalog, frames, AS_OF), defects)
     return {
         "type_accuracy": types["accuracy"],
         "types_wrong": types["wrong"],

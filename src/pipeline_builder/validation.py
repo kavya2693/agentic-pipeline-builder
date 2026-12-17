@@ -32,6 +32,10 @@ NON_NEGATIVE_SHARE = 0.99
 # Upper outlier bound, as a multiple of the 99th percentile. Warn only: large is not wrong.
 OUTLIER_FACTOR = 10.0
 EARLIEST_DATE = date(1990, 1, 1)
+# A window's upper bound is resolved per batch, not frozen at the day the rule was written;
+# otherwise tomorrow's valid batch fails a contract frozen today. An explicit `max_value` is
+# a deliberate historical boundary and is left as written.
+BATCH_DATE = "batch_date"
 PATTERN_MIN_SHARE = 0.99
 PATTERN_MIN_DISTINCT = 50
 EMAIL_RE = r"^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$"
@@ -58,7 +62,36 @@ def write_rules(rules: list[Rule], path: Path) -> None:
 
 
 def read_rules(path: Path) -> list[Rule]:
-    return [Rule(**r) for r in yaml.safe_load(path.read_text())["rules"]]
+    return [_migrate(Rule(**r)) for r in yaml.safe_load(path.read_text())["rules"]]
+
+
+def _migrate(rule: Rule) -> Rule:
+    """Contracts written before dynamic windows stored the generation day as max_value.
+
+    Those bounds were never a business decision, so they are read as the batch date. A window
+    someone set by hand carries different evidence text and keeps its literal bound.
+    """
+    kw = rule.kwargs
+    if (
+        rule.expectation == "expect_column_values_to_be_between"
+        and isinstance(kw.get("max_value"), str)
+        and "and the run date" in rule.evidence
+    ):
+        rule.kwargs = {k: v for k, v in kw.items() if k != "max_value"} | {"max_value_ref": BATCH_DATE}
+        rule.evidence = f"dates must fall between {kw.get('min_value')} and the batch date"
+    return rule
+
+
+def date_bounds(rule: Rule, batch_date: date | None) -> tuple[str | None, str | None]:
+    """Concrete (min, max) ISO dates for a window rule in one batch."""
+    kw = rule.kwargs
+    hi = kw.get("max_value")
+    if kw.get("max_value_ref") == BATCH_DATE:
+        if batch_date is None:
+            raise ValueError(f"rule {rule.id} needs the batch date to resolve its upper bound")
+        hi = batch_date.isoformat()
+    lo = kw.get("min_value")
+    return (str(lo) if lo is not None else None, str(hi) if hi is not None else None)
 
 
 def _shape_regex(value: str) -> str:
@@ -114,7 +147,7 @@ def _looks_like_typo(value: str, share: pd.Series) -> bool:
 
 
 def _rules_for_column(
-    table: str, col: ColumnSchema, values: pd.Series, in_pk: bool, as_of: date, typo_check: bool = True
+    table: str, col: ColumnSchema, values: pd.Series, in_pk: bool, typo_check: bool = True
 ) -> list[Rule]:
     rules: list[Rule] = []
     rid = f"{table}__{col.name}"
@@ -185,8 +218,8 @@ def _rules_for_column(
                 table,
                 "expect_column_values_to_be_between",
                 [col.name],
-                {"min_value": EARLIEST_DATE.isoformat(), "max_value": as_of.isoformat()},
-                evidence=f"dates must fall between {EARLIEST_DATE} and the run date {as_of}",
+                {"min_value": EARLIEST_DATE.isoformat(), "max_value_ref": BATCH_DATE},
+                evidence=f"dates must fall between {EARLIEST_DATE} and the batch date",
             )
         )
 
@@ -240,9 +273,7 @@ def _rules_for_column(
     return rules
 
 
-def build_rules(
-    catalog: Catalog, frames: dict[str, pd.DataFrame], as_of: date, typo_check: bool = True
-) -> list[Rule]:
+def build_rules(catalog: Catalog, frames: dict[str, pd.DataFrame], typo_check: bool = True) -> list[Rule]:
     rules: list[Rule] = []
     for t, schema in catalog.tables.items():
         df = frames[t]
@@ -256,9 +287,7 @@ def build_rules(
                 Rule(f"{t}__pk__unique", t, exp, list(schema.primary_key), evidence="inferred primary key")
             )
         for col in schema.columns:
-            rules.extend(
-                _rules_for_column(t, col, df[col.name], col.name in schema.primary_key, as_of, typo_check)
-            )
+            rules.extend(_rules_for_column(t, col, df[col.name], col.name in schema.primary_key, typo_check))
     for fk in catalog.foreign_keys:
         rules.append(
             Rule(
@@ -286,7 +315,13 @@ def naive_rules(catalog: Catalog) -> list[Rule]:
     return rules
 
 
-def _evaluate(rule: Rule, df: pd.DataFrame, catalog: Catalog, frames: dict[str, pd.DataFrame]) -> pd.Series:
+def _evaluate(
+    rule: Rule,
+    df: pd.DataFrame,
+    catalog: Catalog,
+    frames: dict[str, pd.DataFrame],
+    batch_date: date | None,
+) -> pd.Series:
     """Boolean mask of rows that violate the rule."""
     exp = rule.expectation
     if exp == "expect_column_values_to_not_be_null":
@@ -309,13 +344,14 @@ def _evaluate(rule: Rule, df: pd.DataFrame, catalog: Catalog, frames: dict[str, 
     if exp == "expect_column_values_to_match_regex":
         return present & ~values.astype(str).str.fullmatch(rule.kwargs["regex"]).fillna(False).astype(bool)
     if exp == "expect_column_values_to_be_between":
-        lo, hi = rule.kwargs.get("min_value"), rule.kwargs.get("max_value")
         if col.logical_type in ("date", "timestamp"):
+            lo, hi = date_bounds(rule, batch_date)
             v = pd.to_datetime(parsed)
             low = v < pd.Timestamp(lo) if lo is not None else False
             # A date equal to the run date is still valid, so the bound is the end of that day.
             high = v >= pd.Timestamp(hi) + pd.Timedelta(days=1) if hi is not None else False
         else:
+            lo, hi = rule.kwargs.get("min_value"), rule.kwargs.get("max_value")
             v = pd.to_numeric(parsed, errors="coerce")
             low = v < lo if lo is not None else False
             high = v > hi if hi is not None else False
@@ -330,12 +366,17 @@ def _evaluate(rule: Rule, df: pd.DataFrame, catalog: Catalog, frames: dict[str, 
     raise ValueError(f"unknown expectation {exp}")
 
 
-def run_rules(rules: list[Rule], catalog: Catalog, frames: dict[str, pd.DataFrame]) -> pd.DataFrame:
+def run_rules(
+    rules: list[Rule],
+    catalog: Catalog,
+    frames: dict[str, pd.DataFrame],
+    batch_date: date | None = None,
+) -> pd.DataFrame:
     """One row per (table, row, rule) violation. `row` is the 0-based position in the raw file."""
     parts = []
     for rule in rules:
         df = frames[rule.table]
-        mask = _evaluate(rule, df, catalog, frames).to_numpy(dtype=bool)
+        mask = _evaluate(rule, df, catalog, frames, batch_date).to_numpy(dtype=bool)
         if not mask.any():
             continue
         rows = df.index.to_numpy()[mask]

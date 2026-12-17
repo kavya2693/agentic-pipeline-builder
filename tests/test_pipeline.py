@@ -81,18 +81,22 @@ def _airflow_stub() -> dict[str, Any]:
         def __exit__(self, *a: object) -> None:
             return None
 
+    class AirflowFailException(Exception):  # noqa: N818 - mirrors the Airflow class name
+        pass
+
     mods = {
         "airflow": types.SimpleNamespace(DAG=DAG),
+        "airflow.exceptions": types.SimpleNamespace(AirflowFailException=AirflowFailException),
         "airflow.models": types.SimpleNamespace(),
         "airflow.models.baseoperator": types.SimpleNamespace(chain=chain),
         "airflow.operators": types.SimpleNamespace(),
         "airflow.operators.bash": types.SimpleNamespace(BashOperator=Op),
         "airflow.operators.python": types.SimpleNamespace(PythonOperator=Op),
     }
-    return {"modules": mods, "edges": edges, "tasks": tasks}
+    return {"modules": mods, "edges": edges, "tasks": tasks, "fail": AirflowFailException}
 
 
-def test_generated_dag_wires_land_then_validate_then_dbt(
+def test_generated_dag_wires_snapshot_land_validate_then_dbt(
     built: RunContext, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     stub = _airflow_stub()
@@ -101,9 +105,32 @@ def test_generated_dag_wires_land_then_validate_then_dbt(
     code = (built.cfg.out / "airflow" / "dags" / "raw_drop_pipeline.py").read_text()
     exec(compile(code, "raw_drop_pipeline.py", "exec"), {})
     order = [stub["edges"][0][0]] + [b for _, b in stub["edges"]]
+    assert order[0] == "snapshot_batch"
     assert order[-2:] == ["validate_drop", "dbt_build"]
-    assert sorted(order[:-2]) == sorted(f"land_{t}" for t in built.catalog.tables)  # type: ignore[union-attr]
-    assert "dbt build" in stub["tasks"]["dbt_build"].kw["bash_command"]
+    assert sorted(order[1:-2]) == sorted(f"land_{t}" for t in built.catalog.tables)  # type: ignore[union-attr]
+    tasks = stub["tasks"]
+    # Every task of a run reads the same snapshot and resolves the same batch date.
+    assert tasks["validate_drop"].kw["op_kwargs"]["batch_date"] == "{{ data_interval_end | ds }}"
+    assert tasks["dbt_build"].kw["op_kwargs"]["batch_date"] == "{{ data_interval_end | ds }}"
+    assert tasks["validate_drop"].kw["op_kwargs"]["raw_dir"].endswith("/{{ ts_nodash }}")
+    assert all(tasks[t].kw["op_kwargs"]["verify"] for t in order if t.startswith("land_"))
+
+
+def test_generated_dag_fails_fast_on_deterministic_errors(
+    built: RunContext, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    stub = _airflow_stub()
+    for name, mod in stub["modules"].items():
+        monkeypatch.setitem(sys.modules, name, mod)
+    code = (built.cfg.out / "airflow" / "dags" / "raw_drop_pipeline.py").read_text()
+    exec(compile(code, "raw_drop_pipeline.py", "exec"), {})
+    snapshot = stub["tasks"]["snapshot_batch"]
+    with pytest.raises(stub["fail"]):
+        snapshot.kw["python_callable"](
+            raw_dir=str(tmp_path / "empty"),
+            catalog_path=snapshot.kw["op_kwargs"]["catalog_path"],
+            batch_dir=str(tmp_path / "b"),
+        )
 
 
 def test_gate_halts_before_building_when_quarantine_is_too_high(drop: Path, tmp_path: Path) -> None:

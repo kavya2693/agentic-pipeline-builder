@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from pipeline_builder import typing_rules as tr
 from pipeline_builder.discovery import ColumnSchema
-from pipeline_builder.validation import Rule
+from pipeline_builder.validation import BATCH_DATE, Rule
 
 
 def lit(value: object) -> str:
@@ -32,6 +32,12 @@ def parse_expr(col: ColumnSchema) -> str:
             f"then try_cast(replace({t}, ',', '') as bigint) end"
         )
     if col.logical_type == "decimal":
+        if tr.DECIMAL_COMMA in col.formats:
+            strip = lit(f"^{tr.CURRENCY_PREFIX}|\\.")
+            return (
+                f"case when regexp_full_match({t}, {lit(tr.DECIMAL_COMMA_RE)}) then try_cast("
+                f"replace(regexp_replace({t}, {strip}, '', 'g'), ',', '.') as decimal(18, 4)) end"
+            )
         strip = lit(f"^{tr.CURRENCY_PREFIX}|,")
         return (
             f"case when regexp_full_match({t}, {lit(tr.DECIMAL_RE)}) "
@@ -70,11 +76,18 @@ def violation_expr(rule: Rule, parent_alias: str | None = None) -> str:
         return f"({t} is not null and not regexp_full_match({t}, {lit(kw['regex'])}))"
     if exp == "expect_column_values_to_be_between":
         parts = []
-        is_date = isinstance(kw.get("min_value"), str) or isinstance(kw.get("max_value"), str)
+        is_date = (
+            isinstance(kw.get("min_value"), str)
+            or isinstance(kw.get("max_value"), str)
+            or kw.get("max_value_ref") == BATCH_DATE
+        )
         if kw.get("min_value") is not None:
             lo = f"timestamp {lit(kw['min_value'])}" if is_date else str(kw["min_value"])
             parts.append(f"{c} < {lo}")
-        if kw.get("max_value") is not None:
+        if kw.get("max_value_ref") == BATCH_DATE:
+            # Resolved by dbt at run time; a build without the var fails instead of guessing a date.
+            parts.append(f"{c} >= timestamp '{{{{ var(\"batch_date\") }}}}' + interval 1 day")
+        elif kw.get("max_value") is not None:
             if is_date:
                 parts.append(f"{c} >= timestamp {lit(kw['max_value'])} + interval 1 day")
             else:

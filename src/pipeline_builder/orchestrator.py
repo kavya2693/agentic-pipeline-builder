@@ -4,54 +4,80 @@ Each state is a function that does one job and returns an event; a transition ta
 (state, event) to the next state. Nothing calls the next step directly, so the order, the
 stop conditions and the retry policy are all in the table and the log, not buried in a call
 chain. docs/aws-mapping.md shows how the same table maps onto AWS Step Functions.
+
+Every run gets an id, a fingerprint of the exact bytes it read, and its own folder under
+<out>/runs/. The warehouse is stamped with the run id at landing, so checks that read it
+afterwards can tell this run's tables from a previous run's.
 """
 
 from __future__ import annotations
 
 import json
+import shutil
 import time
 import traceback
+import uuid
 from collections.abc import Callable
-from dataclasses import dataclass, field
-from datetime import date
+from dataclasses import asdict, dataclass, field
+from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
 
 import duckdb
 import pandas as pd
-import yaml
 
-from pipeline_builder import builder, describe, validation
-from pipeline_builder.dbt_run import DbtResult, run_dbt
-from pipeline_builder.discovery import Catalog, discover, load_raw
-from pipeline_builder.runtime import land_frame
+from pipeline_builder import builder, contracts, describe, drift, integrity, validation
+from pipeline_builder.dbt_run import TRANSIENT_MARKERS, DbtResult, run_dbt
+from pipeline_builder.discovery import Catalog, SourceFile, batch_fingerprint, infer_catalog, load_batch
+from pipeline_builder.runtime import DbtTransientError, land_frame
 
 
 @dataclass
 class RunConfig:
     raw: Path
     out: Path
+    # The batch's effective date: the upper bound of every dynamic date window.
     as_of: date
     max_quarantine_rate: float = 0.05
     force: bool = False
     generate: describe.Generate | None = None
     run_dbt: bool = True
-    # Folder holding a reviewed catalog.yml and rules.yml from an earlier run. When set, the
-    # run enforces that contract instead of re-learning it from today's (possibly dirty) drop.
+    # A contract store (versions + CURRENT) or a folder holding a reviewed catalog.yml and
+    # rules.yml. When set, the run enforces that contract instead of re-learning it from
+    # today's (possibly dirty) drop, and reports drift against it.
     contract: Path | None = None
+    parent_policy: str = "keep_flagged"
+    detect_drift: bool = True
+    backoff_seconds: float = 1.0
+    backoff_max_seconds: float = 30.0
+    sleep: Callable[[float], None] = time.sleep
+
+
+@dataclass
+class Failure:
+    transient: bool
+    reason: str
 
 
 @dataclass
 class RunContext:
     cfg: RunConfig
+    run_id: str = ""
     catalog: Catalog | None = None
     frames: dict[str, pd.DataFrame] = field(default_factory=dict)
+    files: dict[str, SourceFile] = field(default_factory=dict)
+    fingerprint: str = ""
+    contract_version: str | None = None
     rules: list[validation.Rule] = field(default_factory=list)
     flags: pd.DataFrame | None = None
     summary: pd.DataFrame | None = None
+    drift: list[drift.DriftFinding] = field(default_factory=list)
+    integrity: list[dict[str, Any]] = field(default_factory=list)
+    unresolved: dict[str, set[int]] = field(default_factory=dict)
     descriptions: describe.Descriptions | None = None
     plan: builder.BuildPlan | None = None
     dbt: DbtResult | None = None
+    failure: Failure | None = None
     log: list[dict[str, Any]] = field(default_factory=list)
 
     @property
@@ -62,36 +88,67 @@ class RunContext:
     def dbt_dir(self) -> Path:
         return self.cfg.out / "dbt"
 
+    @property
+    def run_dir(self) -> Path:
+        return self.cfg.out / "runs" / self.run_id
+
 
 Handler = Callable[[RunContext], str]
 
 
+def new_run_id() -> str:
+    return f"{datetime.now(UTC):%Y%m%dT%H%M%SZ}-{uuid.uuid4().hex[:6]}"
+
+
 def discover_state(ctx: RunContext) -> str:
+    loaded = load_batch(ctx.cfg.raw)
     if ctx.cfg.contract is not None:
-        ctx.catalog = Catalog.from_dict(yaml.safe_load((ctx.cfg.contract / "catalog.yml").read_text()))
-        missing = [s.file for s in ctx.catalog.tables.values() if not (ctx.cfg.raw / s.file).exists()]
+        catalog, contract_rules = contracts.load(ctx.cfg.contract)
+        ctx.contract_version = contracts.current_version(ctx.cfg.contract)
+        by_file = {f.file: t for t, (_, _, f) in loaded.items()}
+        missing = [s.file for s in catalog.tables.values() if s.file not in by_file]
         if missing:
+            ctx.failure = Failure(False, f"contract files missing from the batch: {', '.join(missing)}")
             return "empty"
-        ctx.frames = {t: load_raw(ctx.cfg.raw / s.file) for t, s in ctx.catalog.tables.items()}
+        all_frames = {t: df for t, (_, df, _) in loaded.items()}
+        ctx.frames = {t: all_frames[by_file[s.file]] for t, s in catalog.tables.items()}
+        ctx.files = {t: loaded[by_file[s.file]][2] for t, s in catalog.tables.items()}
         for t, df in ctx.frames.items():
-            ctx.catalog.tables[t].row_count = len(df)
+            catalog.tables[t].row_count = len(df)
+        ctx.catalog = catalog
+        if ctx.cfg.detect_drift:
+            current = infer_catalog({t: (p.name, df) for t, (p, df, _) in loaded.items()})
+            ctx.drift = drift.compare(catalog, contract_rules, current, all_frames)
     else:
-        ctx.catalog, ctx.frames = discover(ctx.cfg.raw)
+        ctx.frames = {t: df for t, (_, df, _) in loaded.items()}
+        ctx.files = {t: f for t, (_, _, f) in loaded.items()}
+        ctx.catalog = infer_catalog({t: (p.name, df) for t, (p, df, _) in loaded.items()})
+    ctx.fingerprint = batch_fingerprint(ctx.files)
     ctx.catalog.write(ctx.cfg.out / "catalog.yml")
-    return "ok" if ctx.catalog.tables else "empty"
+    if not ctx.catalog.tables:
+        ctx.failure = Failure(False, f"no supported source files in {ctx.cfg.raw}")
+        return "empty"
+    if drift.breaking(ctx.drift):
+        ctx.failure = Failure(False, "breaking schema drift against the contract")
+        return "drift"
+    return "ok"
 
 
 def validate_state(ctx: RunContext) -> str:
     assert ctx.catalog is not None
     if ctx.cfg.contract is not None:
-        ctx.rules = validation.read_rules(ctx.cfg.contract / "rules.yml")
+        ctx.rules = contracts.load(ctx.cfg.contract)[1]
     else:
-        ctx.rules = validation.build_rules(ctx.catalog, ctx.frames, ctx.cfg.as_of)
+        ctx.rules = validation.build_rules(ctx.catalog, ctx.frames)
     validation.write_rules(ctx.rules, ctx.cfg.out / "rules.yml")
-    ctx.flags = validation.run_rules(ctx.rules, ctx.catalog, ctx.frames)
+    ctx.flags = validation.run_rules(ctx.rules, ctx.catalog, ctx.frames, ctx.cfg.as_of)
     ctx.summary = validation.summarise(ctx.flags, ctx.catalog)
+    ctx.integrity = integrity.reconcile(ctx.catalog, ctx.frames, ctx.flags, ctx.cfg.parent_policy)
+    ctx.unresolved = integrity.unresolved_parents(ctx.catalog, ctx.frames, ctx.flags, ctx.cfg.parent_policy)
     over = ctx.summary["quarantine_rate"] > ctx.cfg.max_quarantine_rate
     if over.any() and not ctx.cfg.force:
+        tables = ", ".join(ctx.summary.loc[over, "table"])
+        ctx.failure = Failure(False, f"quarantine above {ctx.cfg.max_quarantine_rate:.1%} in {tables}")
         return "too_many_rejects"
     return "ok"
 
@@ -100,7 +157,7 @@ def build_state(ctx: RunContext) -> str:
     assert ctx.catalog is not None
     ctx.descriptions = describe.describe(ctx.catalog, ctx.rules, ctx.cfg.generate)
     ctx.plan = builder.write_dbt_project(
-        ctx.dbt_dir, ctx.catalog, ctx.rules, ctx.descriptions, ctx.warehouse.resolve()
+        ctx.dbt_dir, ctx.catalog, ctx.rules, ctx.descriptions, ctx.warehouse.resolve(), ctx.cfg.parent_policy
     )
     builder.write_airflow_dag(
         ctx.cfg.out / "airflow" / "dags",
@@ -112,7 +169,17 @@ def build_state(ctx: RunContext) -> str:
         (ctx.cfg.out / "catalog.yml").resolve(),
         ctx.cfg.max_quarantine_rate,
     )
+    (ctx.dbt_dir / "build_info.json").write_text(json.dumps(_stamp(ctx), indent=2))
     return "ok"
+
+
+def _stamp(ctx: RunContext) -> dict[str, Any]:
+    return {
+        "run_id": ctx.run_id,
+        "fingerprint": ctx.fingerprint,
+        "batch_date": ctx.cfg.as_of.isoformat(),
+        "contract_version": ctx.contract_version,
+    }
 
 
 def land_state(ctx: RunContext) -> str:
@@ -120,12 +187,21 @@ def land_state(ctx: RunContext) -> str:
     with duckdb.connect(str(ctx.warehouse)) as con:
         for t, df in ctx.frames.items():
             land_frame(con, t, df)
+        con.execute("create schema if not exists meta")
+        con.execute(
+            "create or replace table meta.run as select ? as run_id, ? as fingerprint",
+            [ctx.run_id, ctx.fingerprint],
+        )
     return "ok" if ctx.cfg.run_dbt else "skip_dbt"
 
 
 def dbt_state(ctx: RunContext) -> str:
-    ctx.dbt = run_dbt(ctx.dbt_dir, ctx.warehouse)
-    return "ok" if ctx.dbt.ok else "failed"
+    ctx.dbt = run_dbt(ctx.dbt_dir, ctx.warehouse, ctx.cfg.as_of)
+    if ctx.dbt.ok:
+        return "ok"
+    reason = ctx.dbt.error or "; ".join(ctx.dbt.failed[:3]) or "dbt build failed"
+    ctx.failure = Failure(ctx.dbt.transient, reason)
+    return "failed"
 
 
 STATES: dict[str, Handler] = {
@@ -139,6 +215,7 @@ STATES: dict[str, Handler] = {
 TRANSITIONS: dict[tuple[str, str], str] = {
     ("DISCOVER", "ok"): "VALIDATE",
     ("DISCOVER", "empty"): "FAILED",
+    ("DISCOVER", "drift"): "HALTED",
     ("VALIDATE", "ok"): "BUILD",
     ("VALIDATE", "too_many_rejects"): "HALTED",
     ("BUILD", "ok"): "LAND",
@@ -148,41 +225,109 @@ TRANSITIONS: dict[tuple[str, str], str] = {
     ("DBT_BUILD", "failed"): "FAILED",
 }
 TERMINAL = {"DONE", "HALTED", "FAILED"}
-# Only steps that touch an external process are worth retrying; a rule that fails on the
-# data will fail the same way the second time.
-MAX_ATTEMPTS = {"DBT_BUILD": 2, "LAND": 2}
+# Only steps that touch an external process are retried, and only for transient faults:
+# a rule that fails on the data, or a model that does not compile, fails the same way again.
+MAX_ATTEMPTS = {"DBT_BUILD": 3, "LAND": 3}
+
+
+def classify(exc: BaseException) -> Failure:
+    text = f"{type(exc).__name__}: {exc}"
+    transient = isinstance(exc, TimeoutError | ConnectionError | BlockingIOError | DbtTransientError) or (
+        isinstance(exc, OSError | duckdb.IOException) and any(m in text.lower() for m in TRANSIENT_MARKERS)
+    )
+    return Failure(transient, text)
 
 
 def run(cfg: RunConfig) -> RunContext:
     cfg.out.mkdir(parents=True, exist_ok=True)
-    ctx = RunContext(cfg)
+    ctx = RunContext(cfg, run_id=new_run_id())
+    ctx.run_dir.mkdir(parents=True, exist_ok=True)
+    (cfg.out / "latest_run.json").write_text(json.dumps({"run_id": ctx.run_id, "final_state": "RUNNING"}))
     state = "DISCOVER"
     while state not in TERMINAL:
         attempts = MAX_ATTEMPTS.get(state, 1)
         event = "error"
         for attempt in range(1, attempts + 1):
             t0 = time.perf_counter()
+            ctx.failure = None
             try:
                 event = STATES[state](ctx)
-                detail = ""
             except Exception as exc:
-                event, detail = "error", "".join(traceback.format_exception_only(exc)).strip()
+                event = "error"
+                ctx.failure = classify(exc)
+                ctx.failure.reason += "\n" + "".join(traceback.format_exception_only(exc)).strip()
+            retry = (
+                ctx.failure is not None
+                and ctx.failure.transient
+                and event in ("error", "failed")
+                and attempt < attempts
+            )
+            backoff = min(cfg.backoff_seconds * 2 ** (attempt - 1), cfg.backoff_max_seconds) if retry else 0.0
             ctx.log.append(
                 {
                     "state": state,
                     "attempt": attempt,
                     "event": event,
                     "seconds": round(time.perf_counter() - t0, 2),
-                    "detail": detail,
+                    "detail": ctx.failure.reason.splitlines()[0] if ctx.failure else "",
+                    "failure_class": (
+                        ("transient" if ctx.failure.transient else "deterministic") if ctx.failure else ""
+                    ),
+                    "backoff_seconds": backoff,
                 }
             )
-            if event != "error":
+            if not retry:
                 break
+            cfg.sleep(backoff)
         state = TRANSITIONS.get((state, event), "FAILED")
-    ctx.log.append({"state": state, "attempt": 1, "event": "end", "seconds": 0.0, "detail": ""})
-    (cfg.out / "run_state.json").write_text(json.dumps(ctx.log, indent=2))
+    ctx.log.append(
+        {
+            "state": state,
+            "attempt": 1,
+            "event": "end",
+            "seconds": 0.0,
+            "detail": "",
+            "failure_class": "",
+            "backoff_seconds": 0.0,
+        }
+    )
+    _write_artifacts(ctx, state)
     return ctx
+
+
+def _write_artifacts(ctx: RunContext, state: str) -> None:
+    out, rd = ctx.cfg.out, ctx.run_dir
+    (out / "run_state.json").write_text(json.dumps(ctx.log, indent=2))
+    manifest = {
+        **_stamp(ctx),
+        "final_state": state,
+        "raw": str(ctx.cfg.raw),
+        "files": {t: asdict(f) for t, f in ctx.files.items()},
+        "parent_policy": ctx.cfg.parent_policy,
+    }
+    (rd / "manifest.json").write_text(json.dumps(manifest, indent=2))
+    (rd / "run_state.json").write_text(json.dumps(ctx.log, indent=2))
+    (rd / "drift.json").write_text(json.dumps([f.to_dict() for f in ctx.drift], indent=2, default=str))
+    (rd / "integrity.json").write_text(json.dumps(ctx.integrity, indent=2))
+    if ctx.summary is not None:
+        (rd / "quarantine.json").write_text(json.dumps(ctx.summary.to_dict(orient="records"), indent=2))
+    for name in ("catalog.yml", "rules.yml"):
+        if (out / name).exists():
+            shutil.copy2(out / name, rd / name)
+    (out / "latest_run.json").write_text(json.dumps({"run_id": ctx.run_id, "final_state": state}))
 
 
 def final_state(ctx: RunContext) -> str:
     return str(ctx.log[-1]["state"]) if ctx.log else "NOT_STARTED"
+
+
+def warehouse_run_id(warehouse: Path) -> str | None:
+    """The run that last landed this warehouse, or None if it predates run stamping."""
+    # Not read_only: DuckDB refuses a second connection with a different mode in one process,
+    # and dbt-duckdb may still hold one after an in-process build.
+    with duckdb.connect(str(warehouse)) as con:
+        try:
+            row = con.execute("select run_id from meta.run").fetchone()
+        except duckdb.CatalogException:
+            return None
+    return str(row[0]) if row else None

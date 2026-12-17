@@ -28,6 +28,23 @@ INTEGER_RE = r"^[+-]?(?:0|[1-9]\d*|[1-9]\d{0,2}(?:,\d{3})+)$"
 # negative amount in a currency called SKU.
 CURRENCY_PREFIX = r"(?:(?:AED|SAR|USD|EUR|GBP|INR|QAR|OMR|KWD|BHD)\s?|\$)"
 DECIMAL_RE = rf"^{CURRENCY_PREFIX}?[+-]?(?:0|[1-9]\d*|[1-9]\d{{0,2}}(?:,\d{{3}})+)(?:\.\d+)?$"
+# "1.234,50": dot groups thousands, comma marks the decimal. Never inferred on its own, because
+# "1.234" reads as both styles; a column gets it only through a reviewed contract change.
+DECIMAL_COMMA = "decimal_comma"
+DECIMAL_COMMA_RE = rf"^{CURRENCY_PREFIX}?[+-]?(?:0|[1-9]\d*|[1-9]\d{{0,2}}(?:\.\d{{3}})+)(?:,\d+)?$"
+NUMERIC_STYLES = ("plain", DECIMAL_COMMA)
+
+# Shapes that look like a date or a formatted number. A text column where most values have
+# one of these shapes but none of the known formats parse is reported, not silently kept as text.
+DATE_LIKE_RE = (
+    r"^\d{1,4}[./\-]\d{1,2}[./\-]\d{1,4}"
+    r"(?:[ T]\d{1,2}:\d{2}(?::\d{2}(?:\.\d+)?)?)?(?:Z|[+-]\d{2}:?\d{2})?$"
+)
+NUMBER_LIKE_RE = (
+    rf"^{CURRENCY_PREFIX}?[+-]?\d{{1,3}}(?:[.,' ]\d{{3}})*[.,]\d+$"
+    rf"|^{CURRENCY_PREFIX}?[+-]?\d{{1,3}}(?:[.' ]\d{{3}})+$"
+)
+LIKE_MIN_SHARE = 0.9
 
 DATE_FORMATS = ("%Y-%m-%d", "%m/%d/%Y", "%d %b %Y", "%Y/%m/%d")
 TIMESTAMP_FORMATS = (
@@ -65,9 +82,16 @@ def parse_integer(values: pd.Series) -> tuple[pd.Series, pd.Series]:
     return parsed, ok & parsed.notna()
 
 
-def parse_decimal(values: pd.Series) -> tuple[pd.Series, pd.Series]:
-    ok = _matches(values, DECIMAL_RE)
-    cleaned = values.astype(str).str.replace(rf"^{CURRENCY_PREFIX}|,", "", regex=True)
+def parse_decimal(values: pd.Series, formats: list[str] | None = None) -> tuple[pd.Series, pd.Series]:
+    text = values.astype(str)
+    if formats and DECIMAL_COMMA in formats:
+        ok = _matches(values, DECIMAL_COMMA_RE)
+        cleaned = text.str.replace(rf"^{CURRENCY_PREFIX}|\.", "", regex=True).str.replace(
+            ",", ".", regex=False
+        )
+    else:
+        ok = _matches(values, DECIMAL_RE)
+        cleaned = text.str.replace(rf"^{CURRENCY_PREFIX}|,", "", regex=True)
     parsed = pd.to_numeric(cleaned.where(ok), errors="coerce")
     return parsed, ok & parsed.notna()
 
@@ -108,9 +132,23 @@ def parse(values: pd.Series, logical: str, formats: list[str] | None = None) -> 
     if logical == "integer":
         return parse_integer(values)
     if logical == "decimal":
-        return parse_decimal(values)
+        return parse_decimal(values, formats)
     if logical == "date":
         return parse_datetime(values, formats or list(DATE_FORMATS))
     if logical == "timestamp":
         return parse_datetime(values, formats or list(TIMESTAMP_FORMATS))
     return values, values.notna()
+
+
+def unrecognised_format(values: pd.Series) -> str | None:
+    """Name the shape a text column mostly has when no known parser accepts it, else None."""
+    present = values.dropna().astype(str)
+    if present.empty:
+        return None
+    if len(present) > 20_000:
+        present = present.sample(20_000, random_state=0)
+    if present.str.fullmatch(DATE_LIKE_RE).mean() >= LIKE_MIN_SHARE:
+        return "date_like"
+    if present.str.fullmatch(NUMBER_LIKE_RE).mean() >= LIKE_MIN_SHARE:
+        return "number_like"
+    return None

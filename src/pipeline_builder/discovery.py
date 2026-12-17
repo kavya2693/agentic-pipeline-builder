@@ -8,8 +8,11 @@ to be a key, how many values must match before two columns are called related.
 
 from __future__ import annotations
 
+import hashlib
+import io
 import json
 import re
+from collections import defaultdict
 from dataclasses import asdict, dataclass, field
 from itertools import combinations
 from pathlib import Path
@@ -45,6 +48,7 @@ class ColumnSchema:
     distinct_ratio: float = 0.0
     is_identifier: bool = False
     description: str = ""
+    warnings: list[str] = field(default_factory=list)
 
 
 @dataclass
@@ -102,8 +106,43 @@ class Catalog:
         return [f for f in self.foreign_keys if f.table == table]
 
 
+class SourceNameCollisionError(ValueError):
+    """Two source files would land in the same warehouse table."""
+
+
 def table_name(path: Path) -> str:
     return re.sub(r"[^a-z0-9_]", "_", path.stem.lower())
+
+
+def check_collisions(paths: list[Path]) -> None:
+    """Fail before anything is read if two files normalise to one table identifier.
+
+    orders-east.csv and orders_east.csv, Orders.csv and orders.csv, or orders.csv and
+    orders.parquet would otherwise overwrite each other's raw table without a trace.
+    """
+    groups: dict[str, list[str]] = defaultdict(list)
+    for p in paths:
+        groups[table_name(p)].append(p.name)
+    clashes = {t: sorted(names) for t, names in groups.items() if len(names) > 1}
+    if clashes:
+        detail = "; ".join(f"{', '.join(names)} -> table '{t}'" for t, names in sorted(clashes.items()))
+        raise SourceNameCollisionError(f"source files collide on table name: {detail}")
+
+
+@dataclass
+class SourceFile:
+    table: str
+    file: str
+    sha256: str
+    bytes: int
+    rows: int
+
+
+def batch_fingerprint(files: dict[str, SourceFile]) -> str:
+    h = hashlib.sha256()
+    for t in sorted(files):
+        h.update(f"{files[t].file}:{files[t].sha256}\n".encode())
+    return h.hexdigest()
 
 
 def _to_text(v: Any) -> Any:
@@ -117,17 +156,27 @@ def _to_text(v: Any) -> Any:
 
 
 def load_raw(path: Path) -> pd.DataFrame:
+    return parse_raw(path.name, path.read_bytes())
+
+
+def read_source(path: Path) -> tuple[pd.DataFrame, str]:
+    """Parse a file and hash the exact bytes parsed, so the fingerprint describes what was validated."""
+    data = path.read_bytes()
+    return parse_raw(path.name, data), hashlib.sha256(data).hexdigest()
+
+
+def parse_raw(name: str, data: bytes) -> pd.DataFrame:
     """Read any supported file as text columns with nulls normalised.
 
     Everything lands as text on purpose: the file's own type metadata is a guess made by
     whichever system exported it, and the point of discovery is to make that guess again
     from the values.
     """
-    suffix = path.suffix.lower()
+    suffix = Path(name).suffix.lower()
     if suffix == ".csv":
-        df = pd.read_csv(path, dtype=str, keep_default_na=False, na_filter=False)
+        df = pd.read_csv(io.BytesIO(data), dtype=str, keep_default_na=False, na_filter=False)
     elif suffix in {".json", ".jsonl"}:
-        text = path.read_text()
+        text = data.decode()
         records = (
             json.loads(text)
             if text.lstrip().startswith("[")
@@ -135,17 +184,31 @@ def load_raw(path: Path) -> pd.DataFrame:
         )
         df = pd.json_normalize(records, sep="_").map(_to_text)
     elif suffix == ".parquet":
-        table = pq.read_table(path)
+        table = pq.read_table(io.BytesIO(data))
         df = table.to_pandas(types_mapper=lambda t: pd.ArrowDtype(t))
         df = df.astype("object").map(_to_text)
     else:
-        raise ValueError(f"unsupported file type: {path}")
+        raise ValueError(f"unsupported file type: {name}")
     return df.apply(tr.normalise_nulls)
 
 
+def source_paths(raw: Path) -> list[Path]:
+    paths = sorted(p for p in raw.iterdir() if p.is_file() and p.suffix.lower() in SUPPORTED)
+    check_collisions(paths)
+    return paths
+
+
 def load_folder(raw: Path) -> dict[str, tuple[Path, pd.DataFrame]]:
-    files = sorted(p for p in raw.iterdir() if p.suffix.lower() in SUPPORTED)
-    return {table_name(p): (p, load_raw(p)) for p in files}
+    return {t: (p, df) for t, (p, df, _) in load_batch(raw).items()}
+
+
+def load_batch(raw: Path) -> dict[str, tuple[Path, pd.DataFrame, SourceFile]]:
+    out: dict[str, tuple[Path, pd.DataFrame, SourceFile]] = {}
+    for p in source_paths(raw):
+        df, digest = read_source(p)
+        t = table_name(p)
+        out[t] = (p, df, SourceFile(t, p.name, digest, p.stat().st_size, len(df)))
+    return out
 
 
 def _is_identifier(name: str) -> bool:
@@ -267,10 +330,21 @@ def infer_foreign_keys(frames: dict[str, pd.DataFrame], tables: dict[str, TableS
 
 def discover(raw: Path) -> tuple[Catalog, dict[str, pd.DataFrame]]:
     """Infer the full catalog for a raw folder. Returns the catalog and the loaded frames."""
-    loaded = load_folder(raw)
-    frames = {t: df for t, (_, df) in loaded.items()}
+    catalog, frames, _ = discover_batch(raw)
+    return catalog, frames
+
+
+def discover_batch(raw: Path) -> tuple[Catalog, dict[str, pd.DataFrame], dict[str, SourceFile]]:
+    loaded = load_batch(raw)
+    frames = {t: df for t, (_, df, _) in loaded.items()}
+    files = {t: f for t, (_, _, f) in loaded.items()}
+    return infer_catalog({t: (p.name, df) for t, (p, df, _) in loaded.items()}), frames, files
+
+
+def infer_catalog(sources: dict[str, tuple[str, pd.DataFrame]]) -> Catalog:
+    frames = {t: df for t, (_, df) in sources.items()}
     tables: dict[str, TableSchema] = {}
-    for t, (path, df) in loaded.items():
+    for t, (file, df) in sources.items():
         cols: dict[str, ColumnSchema] = {}
         n = max(len(df), 1)
         for c in df.columns:
@@ -284,6 +358,13 @@ def discover(raw: Path) -> tuple[Catalog, dict[str, pd.DataFrame]]:
                 distinct_ratio=round(present.nunique() / max(len(present), 1), 6),
                 is_identifier=_is_identifier(c),
             )
+            if logical == "string" and not cols[c].is_identifier:
+                shape = tr.unrecognised_format(df[c])
+                if shape:
+                    cols[c].warnings.append(
+                        f"{shape}_unrecognised: most values look {shape.replace('_', ' ')} but match no "
+                        "known format; kept as text until a format is approved"
+                    )
         pk = infer_primary_key(t, df, cols)
-        tables[t] = TableSchema(t, path.name, len(df), list(cols.values()), pk)
-    return Catalog(tables, infer_foreign_keys(frames, tables)), frames
+        tables[t] = TableSchema(t, file, len(df), list(cols.values()), pk)
+    return Catalog(tables, infer_foreign_keys(frames, tables))

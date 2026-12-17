@@ -23,11 +23,38 @@ import yaml
 
 from pipeline_builder import sql
 from pipeline_builder.describe import Descriptions
-from pipeline_builder.discovery import Catalog, TableSchema, _singular
+from pipeline_builder.discovery import Catalog, ForeignKey, TableSchema, _singular
 from pipeline_builder.typing_rules import NULL_TOKENS
 from pipeline_builder.validation import Rule
 
 PROJECT = "raw_drop_pipeline"
+# What staging does with a clean row whose parent row was quarantined (or never arrived).
+# keep_flagged: keep it and mark has_unresolved_parent, so marts never lose a child silently.
+# hold: move it to stg_<table>__held until the parent is fixed.
+PARENT_POLICIES = ("keep_flagged", "hold")
+
+
+def parent_links(catalog: Catalog) -> dict[str, list[ForeignKey]]:
+    """Foreign keys staging may join on, in an order dbt can build (cycle edges dropped)."""
+    order = table_order(catalog)
+    rank = {t: i for i, t in enumerate(order)}
+    links: dict[str, list[ForeignKey]] = {t: [] for t in catalog.tables}
+    for fk in catalog.foreign_keys:
+        if fk.ref_table in rank and rank[fk.ref_table] < rank[fk.table]:
+            links[fk.table].append(fk)
+    return links
+
+
+def table_order(catalog: Catalog) -> list[str]:
+    """Parents before children; tables in a reference cycle keep catalog order after the rest."""
+    deps = {t: {f.ref_table for f in catalog.parents_of(t) if f.ref_table != t} for t in catalog.tables}
+    order: list[str] = []
+    while True:
+        ready = [t for t in catalog.tables if t not in order and deps[t] <= set(order)]
+        if not ready:
+            break
+        order.extend(ready)
+    return order + [t for t in catalog.tables if t not in order]
 
 
 @dataclass
@@ -127,15 +154,51 @@ def checked_model(schema: TableSchema, rules: list[Rule], catalog: Catalog) -> s
     return "\n".join(lines) + "\n"
 
 
-def staging_model(schema: TableSchema, categorical: set[str]) -> str:
+def _linked_rows(schema: TableSchema, links: list[ForeignKey]) -> str:
+    """Clean rows of a table with has_unresolved_parent computed against clean parent rows."""
+    parts = [
+        "with clean as (",
+        f"    select * from {{{{ ref('stg_{schema.name}__checked') }}}} where len(failed_rules) = 0",
+        "),",
+    ]
+    for i, fk in enumerate(links):
+        parts += [
+            f"parent_{i} as (",
+            f"    select distinct {fk.ref_column} as k from {{{{ ref('stg_{fk.ref_table}') }}}}",
+            "),",
+        ]
+    missing = [f"(clean.{fk.column} is not null and parent_{i}.k is null)" for i, fk in enumerate(links)]
+    parts += [
+        "linked as (",
+        f"    select clean.*, {' or '.join(missing) or 'false'} as has_unresolved_parent",
+        "    from clean",
+    ]
+    parts += [f"    left join parent_{i} on parent_{i}.k = clean.{fk.column}" for i, fk in enumerate(links)]
+    parts.append(")")
+    return "\n".join(parts)
+
+
+def staging_model(
+    schema: TableSchema, categorical: set[str], links: list[ForeignKey], policy: str = "keep_flagged"
+) -> str:
     cols = ",\n".join(
         f"    lower({c.name}) as {c.name}" if c.name in categorical else f"    {c.name}"
         for c in schema.columns
     )
+    where = "\nwhere not has_unresolved_parent" if policy == "hold" and links else ""
     return (
         f"-- Rows of {schema.file} that pass every blocking rule, typed and standardised.\n"
-        f"select\n    _row_id,\n{cols},\n    len(warned_rules) > 0 as has_warnings\n"
-        f"from {{{{ ref('stg_{schema.name}__checked') }}}}\nwhere len(failed_rules) = 0\n"
+        f"{_linked_rows(schema, links)}\n\n"
+        f"select\n    _row_id,\n{cols},\n    len(warned_rules) > 0 as has_warnings,\n"
+        f"    has_unresolved_parent\nfrom linked{where}\n"
+    )
+
+
+def held_model(schema: TableSchema, links: list[ForeignKey]) -> str:
+    return (
+        f"-- Clean rows of {schema.file} held back because a parent row is quarantined or missing.\n"
+        f"{_linked_rows(schema, links)}\n\n"
+        "select * exclude (has_unresolved_parent)\nfrom linked\nwhere has_unresolved_parent\n"
     )
 
 
@@ -209,7 +272,10 @@ def _test(name: str, severity: str | None = None, **arguments: object) -> object
     return {name: body}
 
 
-def staging_schema(catalog: Catalog, rules: list[Rule], desc: Descriptions) -> dict[str, object]:
+def staging_schema(
+    catalog: Catalog, rules: list[Rule], desc: Descriptions, parent_policy: str = "keep_flagged"
+) -> dict[str, object]:
+    links = parent_links(catalog)
     models = []
     for t, schema in catalog.tables.items():
         cat = categorical_columns(rules, t)
@@ -248,6 +314,15 @@ def staging_schema(catalog: Catalog, rules: list[Rule], desc: Descriptions) -> d
             if tests:
                 entry["data_tests"] = tests
             columns.append(entry)
+        if links[t]:
+            parents = ", ".join(sorted({f.ref_table for f in links[t]}))
+            columns.append(
+                {
+                    "name": "has_unresolved_parent",
+                    "description": f"True when a reference to {parents} has no clean parent row "
+                    "(parent quarantined or never sent).",
+                }
+            )
         model: dict[str, object] = {"name": f"stg_{t}", "description": desc.table(t), "columns": columns}
         if model_tests:
             model["data_tests"] = model_tests
@@ -258,6 +333,13 @@ def staging_schema(catalog: Catalog, rules: list[Rule], desc: Descriptions) -> d
                 "description": f"Quarantined rows of {schema.file} and the rule ids they failed.",
             }
         )
+        if parent_policy == "hold" and links[t]:
+            models.append(
+                {
+                    "name": f"stg_{t}__held",
+                    "description": f"Clean rows of {schema.file} held back until their parent row is fixed.",
+                }
+            )
         models.append(
             {
                 "name": f"stg_{t}__checked",
@@ -353,9 +435,20 @@ def _dump(path: Path, content: str | dict[str, object]) -> None:
 
 
 def write_dbt_project(
-    out: Path, catalog: Catalog, rules: list[Rule], desc: Descriptions, warehouse: Path
+    out: Path,
+    catalog: Catalog,
+    rules: list[Rule],
+    desc: Descriptions,
+    warehouse: Path,
+    parent_policy: str = "keep_flagged",
 ) -> BuildPlan:
+    if parent_policy not in PARENT_POLICIES:
+        raise ValueError(f"unknown parent policy {parent_policy!r}; expected one of {PARENT_POLICIES}")
     plan = plan_marts(catalog)
+    links = parent_links(catalog)
+    # Generated models from an earlier build must not survive into this one.
+    for stale in (out / "models").rglob("*.sql") if (out / "models").exists() else []:
+        stale.unlink()
     _dump(
         out / "dbt_project.yml",
         {
@@ -389,9 +482,14 @@ def write_dbt_project(
     for t, schema in catalog.tables.items():
         stg = out / "models" / "staging"
         _dump(stg / f"stg_{t}__checked.sql", checked_model(schema, rules, catalog))
-        _dump(stg / f"stg_{t}.sql", staging_model(schema, categorical_columns(rules, t)))
+        _dump(
+            stg / f"stg_{t}.sql",
+            staging_model(schema, categorical_columns(rules, t), links[t], parent_policy),
+        )
         _dump(stg / f"stg_{t}__rejected.sql", rejected_model(schema))
-    _dump(out / "models" / "staging" / "schema.yml", staging_schema(catalog, rules, desc))
+        if parent_policy == "hold" and links[t]:
+            _dump(stg / f"stg_{t}__held.sql", held_model(schema, links[t]))
+    _dump(out / "models" / "staging" / "schema.yml", staging_schema(catalog, rules, desc, parent_policy))
     marts = out / "models" / "marts"
     for t in plan.dims:
         _dump(marts / f"dim_{_singular(t)}.sql", dim_model(t))
@@ -405,25 +503,43 @@ def write_dbt_project(
 
 DAG_TEMPLATE = '''"""Nightly raw-drop pipeline. Generated by pipeline-builder from {n_tables} source files.
 
-land_<table>  copy one raw file into the warehouse as text, keeping file row positions
-validate_drop run the validation rules and stop if any table quarantines too much
-dbt_build     build and test staging, quarantine and mart models
+snapshot_batch copy the drop into a folder for this run and record a SHA-256 per file
+land_<table>   load one snapshot file into the warehouse as text, after checking its hash
+validate_drop  run the validation rules on the same snapshot; stop if a table quarantines too much
+dbt_build      build and test staging, quarantine and mart models for the batch date
 """
 
 from datetime import datetime, timedelta
 
 from airflow import DAG
+from airflow.exceptions import AirflowFailException
 from airflow.models.baseoperator import chain
-from airflow.operators.bash import BashOperator
 from airflow.operators.python import PythonOperator
 
-from pipeline_builder.runtime import land_source, validate_drop
+from pipeline_builder.runtime import DeterministicError, dbt_build, land_source, snapshot_batch, validate_drop
 
 RAW_DIR = "{raw_dir}"
 WAREHOUSE = "{warehouse}"
 DBT_DIR = "{dbt_dir}"
 RULES = "{rules}"
 CATALOG = "{catalog}"
+BATCH_ROOT = "{batch_root}"
+# Rendered per run: backfills get their own interval's date and their own snapshot folder.
+BATCH_DATE = "{{{{ data_interval_end | ds }}}}"
+BATCH_DIR = BATCH_ROOT + "/{{{{ ts_nodash }}}}"
+
+
+def fail_fast(fn):
+    """Retries are for transient faults. A data or project failure would fail the same way again."""
+
+    def call(**kwargs):
+        try:
+            return fn(**kwargs)
+        except DeterministicError as exc:
+            raise AirflowFailException(str(exc)) from exc
+
+    return call
+
 
 with DAG(
     dag_id="{dag_id}",
@@ -431,32 +547,38 @@ with DAG(
     start_date=datetime(2026, 1, 1),
     catchup=False,
     max_active_runs=1,
-    default_args={{"retries": 2, "retry_delay": timedelta(minutes=5)}},
+    default_args={{"retries": 2, "retry_delay": timedelta(minutes=5), "retry_exponential_backoff": True}},
     tags=["generated", "raw-drop"],
 ) as dag:
+    snapshot = PythonOperator(
+        task_id="snapshot_batch",
+        python_callable=fail_fast(snapshot_batch),
+        op_kwargs={{"raw_dir": RAW_DIR, "catalog_path": CATALOG, "batch_dir": BATCH_DIR}},
+    )
+
 {land_tasks}
 
     validate = PythonOperator(
         task_id="validate_drop",
-        python_callable=validate_drop,
+        python_callable=fail_fast(validate_drop),
         op_kwargs={{
-            "raw_dir": RAW_DIR,
+            "raw_dir": BATCH_DIR,
             "catalog_path": CATALOG,
             "rules_path": RULES,
             "max_quarantine_rate": {max_rate},
+            "batch_date": BATCH_DATE,
         }},
     )
 
-    dbt_build = BashOperator(
+    build = PythonOperator(
         task_id="dbt_build",
-        bash_command=f"dbt build --project-dir {{DBT_DIR}} --profiles-dir {{DBT_DIR}}",
-        env={{"WAREHOUSE_PATH": WAREHOUSE}},
-        append_env=True,
+        python_callable=fail_fast(dbt_build),
+        op_kwargs={{"dbt_dir": DBT_DIR, "warehouse": WAREHOUSE, "batch_date": BATCH_DATE}},
     )
 
     # Landing runs one file at a time: DuckDB allows a single writing process per database
     # file, so parallel land tasks would fail on the lock.
-    chain({land_ids}, validate, dbt_build)
+    chain(snapshot, {land_ids}, validate, build)
 '''
 
 
@@ -469,6 +591,7 @@ def write_airflow_dag(
     rules_path: Path,
     catalog_path: Path,
     max_rate: float,
+    batch_root: Path | None = None,
 ) -> Path:
     tasks = []
     ids = []
@@ -478,9 +601,9 @@ def write_airflow_dag(
         tasks.append(
             f"    {var} = PythonOperator(\n"
             f'        task_id="{var}",\n'
-            "        python_callable=land_source,\n"
-            f'        op_kwargs={{"path": f"{{RAW_DIR}}/{schema.file}", "table": "{t}", '
-            '"warehouse": WAREHOUSE},\n'
+            "        python_callable=fail_fast(land_source),\n"
+            f'        op_kwargs={{"path": BATCH_DIR + "/{schema.file}", "table": "{t}", '
+            '"warehouse": WAREHOUSE, "verify": True},\n'
             "    )"
         )
     code = DAG_TEMPLATE.format(
@@ -490,6 +613,7 @@ def write_airflow_dag(
         dbt_dir=dbt_dir,
         rules=rules_path,
         catalog=catalog_path,
+        batch_root=batch_root or warehouse.parent / "batches",
         dag_id=PROJECT,
         land_tasks="\n".join(tasks),
         land_ids=", ".join(ids),
