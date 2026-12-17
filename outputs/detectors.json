@@ -1,0 +1,450 @@
+{
+  "scale": 0.05,
+  "dev": [
+    [
+      101,
+      0.005
+    ],
+    [
+      102,
+      0.005
+    ]
+  ],
+  "held_out": [
+    [
+      7,
+      0.005
+    ],
+    [
+      7,
+      0.02
+    ],
+    [
+      7,
+      0.05
+    ],
+    [
+      21,
+      0.005
+    ],
+    [
+      21,
+      0.02
+    ],
+    [
+      21,
+      0.05
+    ],
+    [
+      42,
+      0.005
+    ],
+    [
+      42,
+      0.02
+    ],
+    [
+      42,
+      0.05
+    ]
+  ],
+  "outliers": {
+    "p99_times_k": {
+      "chosen": "3",
+      "dev": {
+        "3": {
+          "recall": 0.497,
+          "false_alarms_per_100k": 30.0
+        },
+        "5": {
+          "recall": 0.3532,
+          "false_alarms_per_100k": 25.7
+        },
+        "10": {
+          "recall": 0.2174,
+          "false_alarms_per_100k": 19.3
+        },
+        "20": {
+          "recall": 0.0902,
+          "false_alarms_per_100k": 14.45
+        }
+      },
+      "held_out": {
+        "seed 7 rate 0.005": {
+          "recall": 0.4713,
+          "false_alarms_per_100k": 31.1
+        },
+        "seed 7 rate 0.02": {
+          "recall": 0.1998,
+          "false_alarms_per_100k": 11.7
+        },
+        "seed 7 rate 0.05": {
+          "recall": 0.0361,
+          "false_alarms_per_100k": 6.3
+        },
+        "seed 21 rate 0.005": {
+          "recall": 0.4609,
+          "false_alarms_per_100k": 61.2
+        },
+        "seed 21 rate 0.02": {
+          "recall": 0.223,
+          "false_alarms_per_100k": 41.6
+        },
+        "seed 21 rate 0.05": {
+          "recall": 0.0403,
+          "false_alarms_per_100k": 16.8
+        },
+        "seed 42 rate 0.005": {
+          "recall": 0.7303,
+          "false_alarms_per_100k": 191.6
+        },
+        "seed 42 rate 0.02": {
+          "recall": 0.0352,
+          "false_alarms_per_100k": 50.2
+        },
+        "seed 42 rate 0.05": {
+          "recall": 0.0356,
+          "false_alarms_per_100k": 26.4
+        }
+      },
+      "mean": {
+        "recall": 0.2481,
+        "false_alarms_per_100k": 48.5444
+      }
+    },
+    "iqr_k": {
+      "chosen": "3",
+      "dev": {
+        "3": {
+          "recall": 0.924,
+          "false_alarms_per_100k": 13287.4
+        },
+        "5": {
+          "recall": 0.9076,
+          "false_alarms_per_100k": 9532.4
+        },
+        "10": {
+          "recall": 0.8402,
+          "false_alarms_per_100k": 7550.95
+        },
+        "20": {
+          "recall": 0.7333,
+          "false_alarms_per_100k": 6556.6
+        }
+      },
+      "held_out": {
+        "seed 7 rate 0.005": {
+          "recall": 0.8648,
+          "false_alarms_per_100k": 6967.9
+        },
+        "seed 7 rate 0.02": {
+          "recall": 0.8689,
+          "false_alarms_per_100k": 6221.2
+        },
+        "seed 7 rate 0.05": {
+          "recall": 0.8364,
+          "false_alarms_per_100k": 4402.6
+        },
+        "seed 21 rate 0.005": {
+          "recall": 0.9712,
+          "false_alarms_per_100k": 7088.8
+        },
+        "seed 21 rate 0.02": {
+          "recall": 0.9496,
+          "false_alarms_per_100k": 6412.4
+        },
+        "seed 21 rate 0.05": {
+          "recall": 0.905,
+          "false_alarms_per_100k": 4509.0
+        },
+        "seed 42 rate 0.005": {
+          "recall": 0.9253,
+          "false_alarms_per_100k": 6287.4
+        },
+        "seed 42 rate 0.02": {
+          "recall": 0.9286,
+          "false_alarms_per_100k": 5801.4
+        },
+        "seed 42 rate 0.05": {
+          "recall": 0.93,
+          "false_alarms_per_100k": 4336.9
+        }
+      },
+      "mean": {
+        "recall": 0.9089,
+        "false_alarms_per_100k": 5780.8444
+      }
+    },
+    "log_mad_z": {
+      "chosen": "4",
+      "dev": {
+        "4": {
+          "recall": 0.3262,
+          "false_alarms_per_100k": 13.4
+        },
+        "5": {
+          "recall": 0.1095,
+          "false_alarms_per_100k": 0.0
+        },
+        "6": {
+          "recall": 0.0372,
+          "false_alarms_per_100k": 0.0
+        },
+        "8": {
+          "recall": 0.0,
+          "false_alarms_per_100k": 0.0
+        },
+        "10": {
+          "recall": 0.0,
+          "false_alarms_per_100k": 0.0
+        }
+      },
+      "held_out": {
+        "seed 7 rate 0.005": {
+          "recall": 0.1639,
+          "false_alarms_per_100k": 15.0
+        },
+        "seed 7 rate 0.02": {
+          "recall": 0.1004,
+          "false_alarms_per_100k": 3.2
+        },
+        "seed 7 rate 0.05": {
+          "recall": 0.0369,
+          "false_alarms_per_100k": 2.1
+        },
+        "seed 21 rate 0.005": {
+          "recall": 0.144,
+          "false_alarms_per_100k": 10.7
+        },
+        "seed 21 rate 0.02": {
+          "recall": 0.1141,
+          "false_alarms_per_100k": 0.0
+        },
+        "seed 21 rate 0.05": {
+          "recall": 0.0843,
+          "false_alarms_per_100k": 0.0
+        },
+        "seed 42 rate 0.005": {
+          "recall": 0.8548,
+          "false_alarms_per_100k": 271.2
+        },
+        "seed 42 rate 0.02": {
+          "recall": 0.8344,
+          "false_alarms_per_100k": 239.4
+        },
+        "seed 42 rate 0.05": {
+          "recall": 0.8115,
+          "false_alarms_per_100k": 141.3
+        }
+      },
+      "mean": {
+        "recall": 0.3494,
+        "false_alarms_per_100k": 75.8778
+      }
+    },
+    "group_median_ratio": {
+      "chosen": "5",
+      "dev": {
+        "5": {
+          "recall": 1.0,
+          "false_alarms_per_100k": 0.0
+        },
+        "10": {
+          "recall": 1.0,
+          "false_alarms_per_100k": 0.0
+        },
+        "20": {
+          "recall": 1.0,
+          "false_alarms_per_100k": 0.0
+        },
+        "50": {
+          "recall": 1.0,
+          "false_alarms_per_100k": 0.0
+        }
+      },
+      "held_out": {
+        "seed 7 rate 0.005": {
+          "recall": 1.0,
+          "false_alarms_per_100k": 0.0
+        },
+        "seed 7 rate 0.02": {
+          "recall": 1.0,
+          "false_alarms_per_100k": 0.0
+        },
+        "seed 7 rate 0.05": {
+          "recall": 1.0,
+          "false_alarms_per_100k": 0.0
+        },
+        "seed 21 rate 0.005": {
+          "recall": 1.0,
+          "false_alarms_per_100k": 0.0
+        },
+        "seed 21 rate 0.02": {
+          "recall": 1.0,
+          "false_alarms_per_100k": 0.0
+        },
+        "seed 21 rate 0.05": {
+          "recall": 1.0,
+          "false_alarms_per_100k": 0.0
+        },
+        "seed 42 rate 0.005": {
+          "recall": 1.0,
+          "false_alarms_per_100k": 0.0
+        },
+        "seed 42 rate 0.02": {
+          "recall": 1.0,
+          "false_alarms_per_100k": 0.0
+        },
+        "seed 42 rate 0.05": {
+          "recall": 1.0,
+          "false_alarms_per_100k": 0.0
+        }
+      },
+      "mean": {
+        "recall": 1.0,
+        "false_alarms_per_100k": 0.0
+      }
+    }
+  },
+  "typos": {
+    "edit_distance": {
+      "chosen": "-",
+      "dev": {
+        "-": {
+          "recall": 0.6965,
+          "false_alarms_per_100k": 17.15,
+          "rare_valid_value_rejected": 0.0
+        }
+      },
+      "held_out": {
+        "seed 7 rate 0.005": {
+          "recall": 0.7214,
+          "false_alarms_per_100k": 18.2,
+          "rare_valid_value_rejected": 0
+        },
+        "seed 7 rate 0.02": {
+          "recall": 0.0,
+          "false_alarms_per_100k": 0.0,
+          "rare_valid_value_rejected": 0
+        },
+        "seed 7 rate 0.05": {
+          "recall": 0.0,
+          "false_alarms_per_100k": 0.0,
+          "rare_valid_value_rejected": 0
+        },
+        "seed 21 rate 0.005": {
+          "recall": 0.7114,
+          "false_alarms_per_100k": 16.1,
+          "rare_valid_value_rejected": 0
+        },
+        "seed 21 rate 0.02": {
+          "recall": 0.0,
+          "false_alarms_per_100k": 0.0,
+          "rare_valid_value_rejected": 0
+        },
+        "seed 21 rate 0.05": {
+          "recall": 0.0,
+          "false_alarms_per_100k": 0.0,
+          "rare_valid_value_rejected": 0
+        },
+        "seed 42 rate 0.005": {
+          "recall": 0.8607,
+          "false_alarms_per_100k": 14.0,
+          "rare_valid_value_rejected": 0
+        },
+        "seed 42 rate 0.02": {
+          "recall": 0.0,
+          "false_alarms_per_100k": 0.0,
+          "rare_valid_value_rejected": 0
+        },
+        "seed 42 rate 0.05": {
+          "recall": 0.0,
+          "false_alarms_per_100k": 0.0,
+          "rare_valid_value_rejected": 0
+        }
+      },
+      "mean": {
+        "recall": 0.2548,
+        "false_alarms_per_100k": 5.3667,
+        "rare_valid_value_rejected": 0.0
+      }
+    },
+    "edit_plus_similarity": {
+      "chosen": "0.75",
+      "dev": {
+        "0.75": {
+          "recall": 0.8159,
+          "false_alarms_per_100k": 17.15,
+          "rare_valid_value_rejected": 0.0
+        },
+        "0.8": {
+          "recall": 0.8159,
+          "false_alarms_per_100k": 17.15,
+          "rare_valid_value_rejected": 0.0
+        },
+        "0.85": {
+          "recall": 0.8159,
+          "false_alarms_per_100k": 17.15,
+          "rare_valid_value_rejected": 0.0
+        },
+        "0.9": {
+          "recall": 0.8159,
+          "false_alarms_per_100k": 17.15,
+          "rare_valid_value_rejected": 0.0
+        }
+      },
+      "held_out": {
+        "seed 7 rate 0.005": {
+          "recall": 0.7214,
+          "false_alarms_per_100k": 18.2,
+          "rare_valid_value_rejected": 0
+        },
+        "seed 7 rate 0.02": {
+          "recall": 0.0,
+          "false_alarms_per_100k": 0.0,
+          "rare_valid_value_rejected": 0
+        },
+        "seed 7 rate 0.05": {
+          "recall": 0.0,
+          "false_alarms_per_100k": 0.0,
+          "rare_valid_value_rejected": 0
+        },
+        "seed 21 rate 0.005": {
+          "recall": 0.7114,
+          "false_alarms_per_100k": 16.1,
+          "rare_valid_value_rejected": 0
+        },
+        "seed 21 rate 0.02": {
+          "recall": 0.0,
+          "false_alarms_per_100k": 0.0,
+          "rare_valid_value_rejected": 0
+        },
+        "seed 21 rate 0.05": {
+          "recall": 0.0,
+          "false_alarms_per_100k": 0.0,
+          "rare_valid_value_rejected": 0
+        },
+        "seed 42 rate 0.005": {
+          "recall": 0.8607,
+          "false_alarms_per_100k": 14.0,
+          "rare_valid_value_rejected": 0
+        },
+        "seed 42 rate 0.02": {
+          "recall": 0.0,
+          "false_alarms_per_100k": 0.0,
+          "rare_valid_value_rejected": 0
+        },
+        "seed 42 rate 0.05": {
+          "recall": 0.0,
+          "false_alarms_per_100k": 0.0,
+          "rare_valid_value_rejected": 0
+        }
+      },
+      "mean": {
+        "recall": 0.2548,
+        "false_alarms_per_100k": 5.3667,
+        "rare_valid_value_rejected": 0.0
+      }
+    }
+  }
+}

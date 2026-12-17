@@ -59,6 +59,12 @@ def score_drop(root: Path) -> dict[str, Any]:
         "dq_recall": dq["recall"],
         "row_precision": dq["row_precision"],
         "by_defect": {k: v["recall"] for k, v in dq["by_defect"].items()},
+        "format_warnings": sorted(
+            f"{t}.{c.name}: {w.split(':')[0]}"
+            for t, s in catalog.tables.items()
+            for c in s.columns
+            for w in c.warnings
+        ),
     }
 
 
@@ -168,6 +174,7 @@ def main() -> None:
         "",
         f"Type accuracy {shift['type_accuracy']:.1%}. Wrong: {', '.join(shift['types_wrong']) or 'none'}.",
         f"DQ recall {shift['dq_recall']:.1%}, row precision {shift['row_precision']:.1%}.",
+        f"Format warnings raised by discovery: {', '.join(shift['format_warnings']) or 'none'}.",
     ]
     (args.report / "stress.md").write_text("\n".join(lines) + "\n")
     print((args.report / "stress.md").read_text())
