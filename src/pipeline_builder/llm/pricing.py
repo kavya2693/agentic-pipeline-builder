@@ -1,7 +1,8 @@
 """Estimated request cost and a persistent spending ledger.
 
-Prices are list prices per million tokens. gpt-5-mini: $0.25 input, $2.00 output, from
-OpenAI's model page (developers.openai.com/api/docs/models/gpt-5-mini), checked 2026-12-17.
+Prices are list prices per million tokens. gpt-6.1-terra: $1.00 input, $5.00 output, from
+OpenAI's model page (developers.openai.com/api/docs/models/gpt-6.1-terra), checked 2026-12-17.
+It is OpenAI's listed replacement for gpt-5-mini, which now returns 404.
 Override with LLM_PRICE_INPUT_PER_M / LLM_PRICE_OUTPUT_PER_M when prices change. Every figure
 here is an estimate from provider-reported token counts; the invoice is the actual cost.
 Reasoning tokens are billed as output and are included in the provider's output count.
@@ -18,9 +19,9 @@ from typing import Any
 from pipeline_builder.llm.settings import LLMSettings
 
 PRICES_PER_M: dict[str, tuple[float, float]] = {
-    "gpt-5-mini": (0.25, 2.00),
+    "gpt-6.1-terra": (1.00, 5.00),
 }
-PRICE_SOURCE = "developers.openai.com/api/docs/models/gpt-5-mini, checked 2026-12-17"
+PRICE_SOURCE = "developers.openai.com/api/docs/models/gpt-6.1-terra, checked 2026-12-17"
 
 
 class BudgetExceededError(RuntimeError):

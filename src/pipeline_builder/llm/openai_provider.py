@@ -75,7 +75,7 @@ class OpenAIProvider:
                 }
             },
         }
-        if self.model.startswith(("gpt-5", "o")):
+        if self.model.startswith(("gpt-5", "gpt-6", "o")):
             request["reasoning"] = {"effort": self.settings.reasoning_effort}
             # Without stored responses, reasoning carries to the next turn only in encrypted form.
             request["include"] = ["reasoning.encrypted_content"]

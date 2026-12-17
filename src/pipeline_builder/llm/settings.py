@@ -64,7 +64,7 @@ def _env(name: str, file_values: dict[str, str], default: str) -> str:
 @dataclass
 class LLMSettings:
     provider: str = "openai"
-    model: str = "gpt-5-mini"
+    model: str = "gpt-6.1-terra"
     api_key: Secret = field(default_factory=lambda: Secret(""))
     ollama_host: str = "http://localhost:11434"
     max_iterations: int = 6
@@ -84,7 +84,7 @@ class LLMSettings:
         provider = _env("LLM_PROVIDER", f, "openai").lower()
         if provider not in PROVIDERS:
             raise ValueError(f"LLM_PROVIDER must be one of {PROVIDERS}, got {provider!r}")
-        default_model = "llama3.2" if provider == "ollama" else "gpt-5-mini"
+        default_model = "llama3.2" if provider == "ollama" else "gpt-6.1-terra"
         price_in = _env("LLM_PRICE_INPUT_PER_M", f, "")
         price_out = _env("LLM_PRICE_OUTPUT_PER_M", f, "")
         return cls(

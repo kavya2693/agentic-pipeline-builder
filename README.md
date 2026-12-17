@@ -272,9 +272,10 @@ uv run pipeline-builder investigate ... --provider openai --confirm-spend
 uv run pipeline-builder eval --arm real --confirm-spend --max-budget-usd 2
 ```
 
-The default model is `gpt-5-mini` ($0.25 per 1M input tokens, $2.00 per 1M output, from
-OpenAI's model page, checked 2026-12-17). Requests use `store=False` and carry only
-redacted aggregates; see [docs/agents.md](docs/agents.md) for what is sent. Use synthetic
+The default model is `gpt-6.1-terra` ($1.00 per 1M input tokens, $5.00 per 1M output, from
+OpenAI's model page, checked 2026-12-17), OpenAI's listed replacement for `gpt-5-mini`, which
+now returns 404. Requests use `store=False` and carry only redacted aggregates; see
+[docs/agents.md](docs/agents.md) for what is sent. Use synthetic
 data for model runs.
 
 ## The data
@@ -317,7 +318,8 @@ SQLite metadata database, DuckDB 2.0.1): all ten tasks succeeded and dbt built 3
 with 92 tests passing and 5 warning on a 1%-scale drop. That run found two bugs the stub
 tests had missed, both fixed here: task callables accepted Airflow's whole context, and
 the generated SQL used a lambda syntax DuckDB 2 rejects. It is a local test run, not a
-deployment.
+deployment. The Docker image builds, and ran the pipeline end to end on a
+2%-scale drop inside the container (`docker build -t pipeline-builder .`).
 
 ## Known limitations
 
@@ -334,8 +336,6 @@ deployment.
 - Redaction is pattern-based and can miss personal data in a column whose name gives no
   hint. Only synthetic data has been sent anywhere.
 - Mart design is structural only: the daily aggregates sum every decimal column.
-- The Docker image is defined but was not built on this machine: the local daemon failed
-  with an I/O error while exporting a layer, with the host disk full.
 - Nothing is deployed. [docs/aws-mapping.md](docs/aws-mapping.md) maps each state and the
   approval flow onto AWS services.
 

@@ -49,7 +49,7 @@ def _usage(i: int, o: int, r: int = 0) -> Any:
 
 
 def _settings() -> LLMSettings:
-    return LLMSettings(provider="openai", model="gpt-5-mini", api_key=Secret(KEY))
+    return LLMSettings(provider="openai", model="gpt-6.1-terra", api_key=Secret(KEY))
 
 
 def test_requests_are_strict_unstored_and_carry_reasoning_forward() -> None:
@@ -151,7 +151,7 @@ def test_secret_is_masked_everywhere(tmp_path: Path, monkeypatch: pytest.MonkeyP
 
 def test_environment_wins_over_env_file(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     env = tmp_path / ".env"
-    env.write_text("LLM_PROVIDER=openai\nOPENAI_MODEL=gpt-5-mini\n")
+    env.write_text("LLM_PROVIDER=openai\nOPENAI_MODEL=gpt-6.1-terra\n")
     monkeypatch.setenv("LLM_PROVIDER", "none")
     assert LLMSettings.from_env(env).provider == "none"
     monkeypatch.setenv("LLM_PROVIDER", "other")
@@ -160,12 +160,12 @@ def test_environment_wins_over_env_file(tmp_path: Path, monkeypatch: pytest.Monk
 
 
 def test_prices_and_ledger(tmp_path: Path) -> None:
-    assert price_for(_settings()).cost(1_000_000, 1_000_000) == pytest.approx(2.25)
+    assert price_for(_settings()).cost(1_000_000, 1_000_000) == pytest.approx(6.0)
     with pytest.raises(ValueError, match="no price"):
         price_for(LLMSettings(model="gpt-unknown"))
     assert price_for(LLMSettings(provider="ollama")).cost(10**6, 10**6) == 0.0
     ledger = Ledger(tmp_path / "l.json", limit_usd=0.01)
-    ledger.record("gpt-5-mini", 10_000, 2_000, Price(0.25, 2.0).cost(10_000, 2_000), "x")
+    ledger.record("gpt-6.1-terra", 10_000, 2_000, Price(0.25, 2.0).cost(10_000, 2_000), "x")
     assert ledger.remaining_usd == pytest.approx(0.01 - 0.0065)
     with pytest.raises(BudgetExceededError):
         ledger.check(0.004)
