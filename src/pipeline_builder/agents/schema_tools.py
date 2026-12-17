@@ -211,6 +211,10 @@ def compare_candidate_mappings(
     logical = contract_col.logical_type if contract_col else (col.logical_type if col else "string")
     formats = contract_col.formats if contract_col else []
     current = column_profile(new_column, new, logical, formats)
+    ratios = None
+    if prev and prev.get("quantiles") and current.get("quantiles"):
+        old_q, new_q = prev["quantiles"], current["quantiles"]
+        ratios = {k: round(new_q[k] / old_q[k], 3) for k in old_q if k in new_q and old_q[k]}
     return {
         "table": table,
         "old_column": old_column,
@@ -220,6 +224,7 @@ def compare_candidate_mappings(
         "new_values_parse_as_old_type": _parse_rate(new, logical, formats),
         "previous_profile_of_old": prev,
         "current_profile_of_new": current,
+        "quantile_ratio_new_to_old": ratios,
     }
 
 

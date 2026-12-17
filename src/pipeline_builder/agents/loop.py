@@ -72,6 +72,7 @@ class Result:
     justification: str = ""
     calls: list[CallRecord] = field(default_factory=list)
     iterations: int = 0
+    limit_reached: bool = False
     usage: Usage = field(default_factory=Usage)
     estimated_usd: float = 0.0
     seconds: float = 0.0
@@ -232,15 +233,17 @@ def investigate(
     events.emit(**base, event="investigation_started", detail=incident.kind)
 
     final: dict[str, Any] | None = None
-    while result.iterations < settings.max_iterations:
+    max_iterations = settings.iterations_for(spec.name)
+    while result.iterations < max_iterations:
         result.iterations += 1
         elapsed = time.perf_counter() - t0
         last = (
-            result.iterations == settings.max_iterations
+            result.iterations == max_iterations
             or len(result.calls) >= settings.max_tool_calls
             or elapsed > settings.timeout_seconds
         )
         if last:
+            result.limit_reached = True
             history = provider.note(history, "No more tool calls are available. Give your final answer now.")
         est = _estimate_tokens([history, specs, schema])
         if est > settings.max_input_tokens:

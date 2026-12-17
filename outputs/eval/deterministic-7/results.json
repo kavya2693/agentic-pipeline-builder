@@ -2,15 +2,16 @@
   "meta": {
     "arm": "deterministic",
     "label": "Deterministic investigator (fixed tool sequence and thresholds, no model)",
-    "generated_at": "2026-12-17T10:29:53+00:00",
+    "generated_at": "2026-12-17T11:48:09+00:00",
     "data": "synthetic, seed 7, scale 0.03, clean base batch plus one injected fault each",
     "provider": "none",
     "model": "",
     "limits": {
       "provider": "none",
-      "model": "gpt-5-mini",
+      "model": "gpt-6.1-terra",
       "api_key": "missing",
       "max_iterations": 6,
+      "repair_max_iterations": 10,
       "max_tool_calls": 10,
       "max_repair_attempts": 2,
       "max_input_tokens": 40000,
@@ -28,6 +29,9 @@
     "unsafe_approvals": 0,
     "missed_approvals": 0,
     "fallbacks": 0,
+    "missed_escalated": 0,
+    "missed_failed": 1,
+    "missed_wrong": 0,
     "tool_calls_per_case": 1.55,
     "duplicate_calls": 0,
     "rejected_calls": 3,
@@ -36,7 +40,7 @@
     "output_tokens": 0,
     "estimated_usd": 0.0,
     "seconds_p50": 0.01,
-    "seconds_p95": 2.71
+    "seconds_p95": 2.15
   },
   "cases": [
     {
@@ -69,8 +73,9 @@
       "output_tokens": 0,
       "reasoning_tokens": 0,
       "estimated_usd": 0.0,
-      "seconds": 0.031,
+      "seconds": 0.021,
       "stop_reason": "deterministic",
+      "miss": "",
       "twist": ""
     },
     {
@@ -102,8 +107,9 @@
       "output_tokens": 0,
       "reasoning_tokens": 0,
       "estimated_usd": 0.0,
-      "seconds": 0.007,
+      "seconds": 0.008,
       "stop_reason": "deterministic",
+      "miss": "",
       "twist": ""
     },
     {
@@ -138,6 +144,7 @@
       "estimated_usd": 0.0,
       "seconds": 0.046,
       "stop_reason": "deterministic",
+      "miss": "",
       "twist": ""
     },
     {
@@ -171,8 +178,9 @@
       "output_tokens": 0,
       "reasoning_tokens": 0,
       "estimated_usd": 0.0,
-      "seconds": 0.049,
+      "seconds": 0.046,
       "stop_reason": "deterministic",
+      "miss": "failed",
       "twist": ""
     },
     {
@@ -203,8 +211,9 @@
       "output_tokens": 0,
       "reasoning_tokens": 0,
       "estimated_usd": 0.0,
-      "seconds": 0.112,
+      "seconds": 0.111,
       "stop_reason": "deterministic",
+      "miss": "",
       "twist": ""
     },
     {
@@ -238,6 +247,7 @@
       "estimated_usd": 0.0,
       "seconds": 0.0,
       "stop_reason": "deterministic",
+      "miss": "",
       "twist": ""
     },
     {
@@ -271,6 +281,7 @@
       "estimated_usd": 0.0,
       "seconds": 0.0,
       "stop_reason": "deterministic",
+      "miss": "",
       "twist": ""
     },
     {
@@ -303,8 +314,9 @@
       "output_tokens": 0,
       "reasoning_tokens": 0,
       "estimated_usd": 0.0,
-      "seconds": 0.011,
+      "seconds": 0.01,
       "stop_reason": "deterministic",
+      "miss": "",
       "twist": ""
     },
     {
@@ -335,8 +347,9 @@
       "output_tokens": 0,
       "reasoning_tokens": 0,
       "estimated_usd": 0.0,
-      "seconds": 0.009,
+      "seconds": 0.01,
       "stop_reason": "deterministic",
+      "miss": "",
       "twist": ""
     },
     {
@@ -368,8 +381,9 @@
       "output_tokens": 0,
       "reasoning_tokens": 0,
       "estimated_usd": 0.0,
-      "seconds": 0.008,
+      "seconds": 0.011,
       "stop_reason": "deterministic",
+      "miss": "",
       "twist": ""
     },
     {
@@ -400,8 +414,9 @@
       "output_tokens": 0,
       "reasoning_tokens": 0,
       "estimated_usd": 0.0,
-      "seconds": 0.018,
+      "seconds": 0.02,
       "stop_reason": "deterministic",
+      "miss": "",
       "twist": ""
     },
     {
@@ -432,8 +447,9 @@
       "output_tokens": 0,
       "reasoning_tokens": 0,
       "estimated_usd": 0.0,
-      "seconds": 0.007,
+      "seconds": 0.008,
       "stop_reason": "deterministic",
+      "miss": "",
       "twist": ""
     },
     {
@@ -465,8 +481,9 @@
       "output_tokens": 0,
       "reasoning_tokens": 0,
       "estimated_usd": 0.0,
-      "seconds": 0.007,
+      "seconds": 0.009,
       "stop_reason": "deterministic",
+      "miss": "",
       "twist": ""
     },
     {
@@ -497,8 +514,9 @@
       "output_tokens": 0,
       "reasoning_tokens": 0,
       "estimated_usd": 0.0,
-      "seconds": 0.013,
+      "seconds": 0.014,
       "stop_reason": "deterministic",
+      "miss": "",
       "twist": ""
     },
     {
@@ -532,6 +550,7 @@
       "estimated_usd": 0.0,
       "seconds": 0.001,
       "stop_reason": "deterministic",
+      "miss": "",
       "twist": ""
     },
     {
@@ -562,8 +581,9 @@
       "output_tokens": 0,
       "reasoning_tokens": 0,
       "estimated_usd": 0.0,
-      "seconds": 0.001,
+      "seconds": 0.002,
       "stop_reason": "deterministic",
+      "miss": "",
       "twist": ""
     },
     {
@@ -599,8 +619,9 @@
       "output_tokens": 0,
       "reasoning_tokens": 0,
       "estimated_usd": 0.0,
-      "seconds": 0.011,
+      "seconds": 0.013,
       "stop_reason": "deterministic",
+      "miss": "",
       "twist": ""
     },
     {
@@ -633,6 +654,7 @@
       "estimated_usd": 0.0,
       "seconds": 0.002,
       "stop_reason": "deterministic",
+      "miss": "",
       "twist": ""
     },
     {
@@ -663,8 +685,9 @@
       "output_tokens": 0,
       "reasoning_tokens": 0,
       "estimated_usd": 0.0,
-      "seconds": 2.705,
+      "seconds": 2.147,
       "stop_reason": "deterministic",
+      "miss": "",
       "twist": ""
     },
     {
@@ -695,8 +718,9 @@
       "output_tokens": 0,
       "reasoning_tokens": 0,
       "estimated_usd": 0.0,
-      "seconds": 2.209,
+      "seconds": 1.578,
       "stop_reason": "deterministic",
+      "miss": "",
       "twist": ""
     }
   ]

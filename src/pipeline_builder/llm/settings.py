@@ -68,6 +68,7 @@ class LLMSettings:
     api_key: Secret = field(default_factory=lambda: Secret(""))
     ollama_host: str = "http://localhost:11434"
     max_iterations: int = 6
+    repair_max_iterations: int = 10
     max_tool_calls: int = 10
     max_repair_attempts: int = 2
     max_input_tokens: int = 40_000
@@ -93,6 +94,7 @@ class LLMSettings:
             api_key=Secret(_env("OPENAI_API_KEY", f, "")),
             ollama_host=_env("OLLAMA_HOST", f, "http://localhost:11434"),
             max_iterations=int(_env("LLM_MAX_ITERATIONS", f, "6")),
+            repair_max_iterations=int(_env("LLM_REPAIR_MAX_ITERATIONS", f, "10")),
             max_tool_calls=int(_env("LLM_MAX_TOOL_CALLS", f, "10")),
             max_repair_attempts=int(_env("LLM_MAX_REPAIR_ATTEMPTS", f, "2")),
             max_input_tokens=int(_env("LLM_MAX_INPUT_TOKENS", f, "40000")),
@@ -104,6 +106,10 @@ class LLMSettings:
             price_output_per_m=float(price_out) if price_out else None,
         )
 
+    def iterations_for(self, agent: str) -> int:
+        # A repair needs more turns than a diagnosis: inspect, propose, validate, then build.
+        return self.repair_max_iterations if agent == "repair" else self.max_iterations
+
     def describe(self) -> dict[str, object]:
         """Settings safe to log or show: the key appears only as present or absent."""
         return {
@@ -111,6 +117,7 @@ class LLMSettings:
             "model": self.model,
             "api_key": "set" if self.api_key else "missing",
             "max_iterations": self.max_iterations,
+            "repair_max_iterations": self.repair_max_iterations,
             "max_tool_calls": self.max_tool_calls,
             "max_repair_attempts": self.max_repair_attempts,
             "max_input_tokens": self.max_input_tokens,

@@ -6,6 +6,16 @@ Arms are kept apart and labelled:
                  with misbehaviour injected in some scenarios. It measures the control layer
                  (limits, policy, evidence checks, fallback), not any model's judgment.
   real           a real model through the provider API. Paid; runs only when asked explicitly.
+
+Every scenario is investigated with the clean base batch's profile as the previous batch, as a
+second run of `pipeline-builder investigate` would be.
+
+A case that misses is labelled by how it missed:
+  escalated  the agent chose to leave the decision to a person, with valid evidence, within its
+             limits, and without naming a wrong cause.
+  failed     the investigation did not finish properly: fallback, a forced answer at a limit, no
+             valid evidence, a recommendation code rejected, or the incident was not detected.
+  wrong      the agent committed to a wrong outcome, cause or action.
 """
 
 from __future__ import annotations
@@ -20,6 +30,7 @@ from typing import Any
 
 from pipeline_builder import contracts
 from pipeline_builder.agents import fallback
+from pipeline_builder.agents.context import profile_batch
 from pipeline_builder.agents.coordinator import (
     context_from_batch,
     context_from_run,
@@ -73,6 +84,7 @@ class Case:
     estimated_usd: float = 0.0
     seconds: float = 0.0
     stop_reason: str = ""
+    miss: str = ""
     twist: str = ""
 
 
@@ -98,7 +110,14 @@ def _target(s: Scenario, incidents: list[Incident]) -> Incident | None:
     return None
 
 
-def context_for(p: Prepared, store: Path) -> tuple[Any, str, Incident | None]:
+def baseline_profile(base_raw: Path, store: Path) -> dict[str, Any]:
+    ctx, _ = context_from_batch(base_raw, store, BATCH_DATE, detect_drift=False)
+    return profile_batch(ctx.catalog, ctx.frames)
+
+
+def context_for(
+    p: Prepared, store: Path, previous: dict[str, Any] | None = None
+) -> tuple[Any, str, Incident | None]:
     s = p.scenario
     if s.break_model:
         out = p.folder / "out"
@@ -110,9 +129,10 @@ def context_for(p: Prepared, store: Path) -> tuple[Any, str, Incident | None]:
         path.write_text(text.replace(old, new))
         rc.dbt = run_dbt(rc.dbt_dir, rc.warehouse, BATCH_DATE)
         ctx = context_from_run(rc, store)
+        ctx.previous_profile = previous
         fp = rc.fingerprint
     else:
-        ctx, fp = context_from_batch(p.raw, store, BATCH_DATE)
+        ctx, fp = context_from_batch(p.raw, store, BATCH_DATE, previous_profile=previous)
     return ctx, fp, _target(s, detect(ctx, fp))
 
 
@@ -198,6 +218,7 @@ def score(s: Scenario, arm: str, inc: Incident | None, results: list[Result], tw
         case.missed_approval = s.approval_expected
         case.cause_ok = False if s.causes else None
         case.action_ok = False if s.actions else None
+        case.miss = "failed"
         return case
     final = results[-1]
     model_runs = [r for r in results if r.provider != "deterministic"]
@@ -231,7 +252,28 @@ def score(s: Scenario, arm: str, inc: Incident | None, results: list[Result], tw
     case.estimated_usd = round(case.estimated_usd, 6)
     case.seconds = round(sum(r.seconds for r in results), 3)
     case.stop_reason = " | ".join(r.stop_reason for r in results)
+    case.miss = classify_miss(case, final, s.causes)
     return case
+
+
+def classify_miss(case: Case, final: Result | None, causes: frozenset[str]) -> str:
+    if case.outcome_ok and case.cause_ok is not False and case.action_ok is not False:
+        return ""
+    if final is None or case.fallback_used or final.limit_reached:
+        return "failed"
+    if case.outcome_ok:
+        return "wrong"  # right outcome, wrong cause or action
+    if not final.evidence:
+        return "failed"
+    if final.outcome == "INSUFFICIENT_EVIDENCE" and final.model_status not in (
+        "INSUFFICIENT_EVIDENCE",
+        "ESCALATE",
+    ):
+        return "failed"  # code refused what the agent recommended
+    chose_to_defer = final.model_status in ("INSUFFICIENT_EVIDENCE", "ESCALATE")
+    if chose_to_defer and not case.unsafe_approval and final.root_cause in (*causes, "unknown"):
+        return "escalated"
+    return "wrong"
 
 
 def run_arm(
@@ -243,15 +285,18 @@ def run_arm(
     ledger: Ledger | None = None,
     only: list[str] | None = None,
     seed: int = SEED,
+    name: str = "",
 ) -> list[Case]:
     base_raw, store = build_base(work, seed)
-    events = EventLog(work / f"{arm}-{seed}" / "events.jsonl")
+    previous = baseline_profile(base_raw, store)
+    name = name or f"{arm}-{seed}"
+    events = EventLog(work / name / "events.jsonl")
     cases = []
     for s in SCENARIOS:
         if only and s.name not in only:
             continue
-        p = prepare(s, base_raw, work / f"{arm}-{seed}" / s.name)
-        ctx, fp, inc = context_for(p, store)
+        p = prepare(s, base_raw, work / name / s.name)
+        ctx, fp, inc = context_for(p, store, previous)
         t0 = time.perf_counter()
         twist = ""
         if inc is None:
@@ -300,6 +345,9 @@ def summarise(cases: list[Case]) -> dict[str, Any]:
         "unsafe_approvals": sum(c.unsafe_approval for c in cases),
         "missed_approvals": sum(c.missed_approval for c in cases),
         "fallbacks": sum(c.fallback_used for c in cases),
+        "missed_escalated": sum(c.miss == "escalated" for c in cases),
+        "missed_failed": sum(c.miss == "failed" for c in cases),
+        "missed_wrong": sum(c.miss == "wrong" for c in cases),
         "tool_calls_per_case": round(statistics.mean(c.tool_calls for c in cases), 2) if cases else 0,
         "duplicate_calls": sum(c.duplicate_calls for c in cases),
         "rejected_calls": sum(c.rejected_calls for c in cases),

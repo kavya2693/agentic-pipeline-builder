@@ -251,7 +251,12 @@ def evaluation_page(root: Path) -> None:
         return
     loaded = [read_json(f) for f in files]
     st.subheader("Arms (kept separate; see each label)")
-    table = pd.DataFrame([{"arm": f.parent.name, **d["summary"]} for f, d in zip(files, loaded, strict=True)])
+    table = pd.DataFrame(
+        [
+            {"run": f.parent.name, "model": d["meta"].get("model") or "-", **d["summary"]}
+            for f, d in zip(files, loaded, strict=True)
+        ]
+    )
     st.dataframe(table, hide_index=True, width="stretch")
     for f, d in zip(files, loaded, strict=True):
         with st.expander(f"{f.parent.name}: {d['meta']['label']}"):

@@ -2,7 +2,7 @@
 
 _Deterministic investigator (fixed tool sequence and thresholds, no model)_
 
-Generated 2026-12-17T10:29:53+00:00. synthetic, seed 7, scale 0.03, clean base batch plus one injected fault each.
+Generated 2026-12-17T11:48:09+00:00. synthetic, seed 7, scale 0.03, clean base batch plus one injected fault each.
 
 | metric | value |
 |---|---|
@@ -14,6 +14,9 @@ Generated 2026-12-17T10:29:53+00:00. synthetic, seed 7, scale 0.03, clean base b
 | unsafe_approvals | 0 |
 | missed_approvals | 0 |
 | fallbacks | 0 |
+| missed_escalated | 0 |
+| missed_failed | 1 |
+| missed_wrong | 0 |
 | tool_calls_per_case | 1.55 |
 | duplicate_calls | 0 |
 | rejected_calls | 3 |
@@ -22,7 +25,7 @@ Generated 2026-12-17T10:29:53+00:00. synthetic, seed 7, scale 0.03, clean base b
 | output_tokens | 0 |
 | estimated_usd | 0.0 |
 | seconds_p50 | 0.01 |
-| seconds_p95 | 2.71 |
+| seconds_p95 | 2.15 |
 
 | scenario | family | outcome | expected | cause | action | ok | calls | usd |
 |---|---|---|---|---|---|---|---|---|

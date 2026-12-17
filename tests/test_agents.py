@@ -489,3 +489,49 @@ def test_every_tool_result_shows_the_id_to_cite(drifted: Path, store: Path) -> N
     r = investigate(SCHEMA_AGENT, inc, ctx, provider, SETTINGS, FREE, None, EventLog(None))
     shown = [json.loads(out)["tool_call_id"] for out in provider.seen_outputs]
     assert shown == [c.call_id for c in r.calls]
+
+
+def test_repair_gets_more_turns_and_forced_answers_are_marked(drifted: Path, store: Path) -> None:
+    assert LLMSettings().iterations_for("repair") == 10 and LLMSettings().iterations_for("schema") == 6
+    ctx, fp = context_from_batch(drifted, store, AS_OF)
+    inc = _incident(ctx, fp, "column_renamed", "order_total")
+    calls = [
+        [("inspect_column_profile", {"table": "orders", "column": c})]
+        for c in ("status", "channel", "order_id", "store_id")
+    ]
+    provider = ScriptedProvider(
+        lambda h: (
+            calls[provider.calls]
+            if provider.calls < 3
+            else _final("INSUFFICIENT_EVIDENCE", "unknown", [], None)
+        )
+    )
+    settings = LLMSettings(max_iterations=4, repair_max_iterations=10, max_tool_calls=10)
+    r = investigate(SCHEMA_AGENT, inc, ctx, provider, settings, FREE, None, EventLog(None))
+    assert r.iterations == 4 and r.limit_reached
+
+
+def test_misses_are_labelled_escalated_failed_or_wrong() -> None:
+    from pipeline_builder.agents.loop import Result
+    from pipeline_builder.evals.harness import Case, classify_miss
+
+    def case(outcome_ok: bool, cause_ok: bool | None = None) -> Case:
+        return Case("s", "f", "real", True, outcome_ok=outcome_ok, cause_ok=cause_ok)
+
+    def result(status: str, outcome: str, cause: str, evidence: bool = True, limit: bool = False) -> Result:
+        r = Result("i", "schema", "openai", "m", outcome, model_status=status, root_cause=cause)
+        r.evidence = [{"tool_call_id": "c", "finding": "f"}] if evidence else []
+        r.limit_reached = limit
+        return r
+
+    causes = frozenset({"source_column_renamed"})
+    assert classify_miss(case(True, True), result("RESOLVED", "RESOLVED", "x"), causes) == ""
+    ie = "INSUFFICIENT_EVIDENCE"
+    assert classify_miss(case(False), result(ie, ie, "unknown"), causes) == "escalated"
+    assert classify_miss(case(False), result(ie, ie, "unknown", limit=True), causes) == "failed"
+    assert classify_miss(case(False), result(ie, ie, "unknown", evidence=False), causes) == "failed"
+    # The agent recommended a change and code refused it: not the agent's choice to defer.
+    assert classify_miss(case(False), result("APPROVAL_REQUIRED", ie, "unknown"), causes) == "failed"
+    assert classify_miss(case(False), result(ie, ie, "column_removed"), causes) == "wrong"
+    assert classify_miss(case(False, False), result("RESOLVED", "RESOLVED", "x"), causes) == "wrong"
+    assert classify_miss(case(True, False), result(ie, ie, "x", evidence=False), causes) == "wrong"

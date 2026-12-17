@@ -150,8 +150,11 @@ def cmd_eval(args: argparse.Namespace) -> int:
         )
         if provider is None:
             raise SystemExit("the real arm needs LLM_PROVIDER=openai or ollama")
-    cases = harness.run_arm(args.arm, args.work, settings, provider, price, ledger, args.only, args.seed)
-    path = harness.write(args.arm, cases, args.out / f"{args.arm}-{args.seed}", settings, provider, args.seed)
+    name = f"{args.arm}-{args.seed}" + (f"-{args.tag}" if args.tag else "")
+    cases = harness.run_arm(
+        args.arm, args.work, settings, provider, price, ledger, args.only, args.seed, name
+    )
+    path = harness.write(args.arm, cases, args.out / name, settings, provider, args.seed)
     print(path.read_text())
     return 0
 
@@ -212,6 +215,7 @@ def add_commands(sub: Any) -> None:
     e.add_argument("--work", type=Path, default=Path("generated/eval"))
     e.add_argument("--out", type=Path, default=Path("outputs/eval"))
     e.add_argument("--seed", type=int, default=7)
+    e.add_argument("--tag", default="", help="suffix for the output folder, to keep an earlier run")
     e.add_argument("--only", action="append", help="only this scenario (repeatable)")
     e.add_argument("--max-budget-usd", type=float, default=None)
     e.add_argument("--confirm-spend", action="store_true")
