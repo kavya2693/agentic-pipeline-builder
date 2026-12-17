@@ -292,24 +292,30 @@ def _dq(s: _Session, inc: Incident) -> dict[str, Any]:
     )
 
 
+REPAIR_CAUSES = {
+    "missing_ref": "edited_model_bad_ref",
+    "missing_column": "edited_model_bad_column",
+    "missing_source": "missing_source",
+}
+
+
 def _repair(s: _Session, inc: Incident) -> dict[str, Any]:
     cid, failure = s.call("inspect_dbt_failure")
     failures = failure.get("failures", [])
     if not failures:
         return _answer("INSUFFICIENT_EVIDENCE", "unknown", "no failing node reported", [(cid, "no failures")])
-    node = failures[0]["node"]
+    first = next((f for f in failures if f["node"].startswith("model.")), failures[0])
+    node = first["node"]
     model = node.split(".")[2] if node.count(".") >= 2 else node
     cid2, gen = s.call("inspect_generated_model", model=model)
     if "error" in gen:
-        return _answer(
-            "INSUFFICIENT_EVIDENCE", "unknown", f"cannot inspect {model}", [(cid, failures[0]["kind"])]
-        )
+        return _answer("INSUFFICIENT_EVIDENCE", "unknown", f"cannot inspect {model}", [(cid, first["kind"])])
     if gen.get("matches_generator_output"):
         return _answer(
             "ESCALATE",
             "source_schema_change",
             "the generated model fails as generated",
-            [(cid, failures[0]["kind"]), (cid2, "model matches the generator")],
+            [(cid, first["kind"]), (cid2, "model matches the generator")],
             handoff="schema",
         )
     cid3, prop = s.call(
@@ -322,7 +328,7 @@ def _repair(s: _Session, inc: Incident) -> dict[str, Any]:
         )
     s.call("validate_candidate_patch", patch_id=pid)
     cid5, build = s.call("run_isolated_tests", patch_id=pid)
-    cause = "edited_model_bad_ref" if failures[0]["kind"] == "missing_ref" else "edited_model_bad_column"
+    cause = REPAIR_CAUSES.get(first["kind"], "unknown")
     if build.get("ok"):
         return _answer(
             "APPROVAL_REQUIRED",

@@ -64,7 +64,6 @@ class OpenAIProvider:
             "model": self.model,
             "input": history,
             "store": False,
-            "include": ["reasoning.encrypted_content"],
             "max_output_tokens": max_output_tokens,
             "parallel_tool_calls": False,
             "text": {
@@ -78,6 +77,8 @@ class OpenAIProvider:
         }
         if self.model.startswith(("gpt-5", "o")):
             request["reasoning"] = {"effort": self.settings.reasoning_effort}
+            # Without stored responses, reasoning carries to the next turn only in encrypted form.
+            request["include"] = ["reasoning.encrypted_content"]
         if tools:
             request["tools"] = [
                 {

@@ -33,7 +33,7 @@ class Secret:
     __str__ = __repr__
 
 
-SECRET_RE = re.compile(r"sk-[A-Za-z0-9_\-]{8,}")
+SECRET_RE = re.compile(r"sk-(?:[A-Za-z0-9_\-]{8,}|[A-Za-z0-9_\-]*\*+[A-Za-z0-9]*)")
 
 
 def scrub(text: str, *secrets: Secret) -> str:

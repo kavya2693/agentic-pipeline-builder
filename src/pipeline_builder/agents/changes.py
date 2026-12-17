@@ -43,6 +43,41 @@ def _column(catalog: Catalog, table: str | None, column: str | None) -> Any:
     return next((c for c in catalog.tables[table].columns if c.name == column), None)
 
 
+def _formats(col: Any) -> list[str]:
+    """The formats a column parses with now. An empty list means the parser's defaults."""
+    if col.formats:
+        return list(col.formats)
+    return list(tr.TIMESTAMP_FORMATS if col.logical_type == "timestamp" else tr.DATE_FORMATS)
+
+
+def _verify_text_rename(values: pd.Series, table: str, old: str, new: str, rules: list[Rule]) -> Check:
+    """Any text parses as text, so a text column's rename is checked against its value rules."""
+    checks = [
+        r
+        for r in rules
+        if r.table == table
+        and r.column == old
+        and r.expectation in ("expect_column_values_to_be_in_set", "expect_column_values_to_match_regex")
+    ]
+    if not checks:
+        reason = f"{table}.{old} is text with no value rule; a rename cannot be measured"
+        return Check(False, reasons=[reason])
+    present = values.dropna().astype(str)
+    if present.empty:
+        return Check(False, reasons=[f"{table}.{new} is empty"])
+    measured: dict[str, Any] = {}
+    for r in checks:
+        if r.expectation == "expect_column_values_to_be_in_set":
+            hit = present.str.strip().str.lower().isin(r.kwargs["value_set"])
+        else:
+            hit = present.str.fullmatch(r.kwargs["regex"]).fillna(False).astype(bool)
+        measured[r.id] = round(float(hit.mean()), 4)
+    worst = min(measured.values())
+    ok = worst >= TYPE_SHARE
+    reasons = [] if ok else [f"only {worst:.1%} of {table}.{new} satisfies the rules on {old}"]
+    return Check(ok, reasons=reasons, measured={"share_passing_old_rules": measured})
+
+
 def _rate(values: pd.Series, logical: str, formats: list[str]) -> float:
     present = values.dropna()
     if present.empty:
@@ -75,6 +110,8 @@ def verify(
             return Check(False, reasons=[f"{table}.{old} is still present in the batch"])
         if column not in df.columns or _column(catalog, table, column) is not None:
             return Check(False, reasons=[f"{table}.{column} is not a new column in the batch"])
+        if contract_col.logical_type == "string":
+            return _verify_text_rename(df[column], table, old, str(column), rules)
         rate = _rate(df[column], contract_col.logical_type, contract_col.formats)
         ok = rate >= TYPE_SHARE
         return Check(
@@ -93,13 +130,14 @@ def verify(
         bad = [f for f in values if not re.fullmatch(FORMAT_RE, f)]
         if not values or bad:
             return Check(False, reasons=[f"not strptime formats: {bad or values}"])
-        before = _rate(df[column], col.logical_type, col.formats)
-        after = _rate(df[column], col.logical_type, [*col.formats, *values])
+        base = _formats(col)
+        before = _rate(df[column], col.logical_type, base)
+        after = _rate(df[column], col.logical_type, [*base, *values])
         present = df[column].dropna().astype(str)
         ambiguous = 0
         for new in values:
             new_ok = pd.to_datetime(present, format=new, errors="coerce")
-            for old in col.formats or []:
+            for old in base:
                 old_ok = pd.to_datetime(present, format=old, errors="coerce")
                 both = new_ok.notna() & old_ok.notna()
                 ambiguous += int((both & (new_ok != old_ok)).sum())
@@ -140,6 +178,8 @@ def verify(
     allowed = [str(a) for a in rule.kwargs["value_set"]]
     norm = df[column].dropna().astype(str).str.strip().str.lower()
     share = norm.value_counts(normalize=True)
+    if not values:
+        return Check(False, reasons=["values must name at least one category"])
     reasons, blocked, measured = [], False, {}
     for v in values:
         v = v.strip().lower()
@@ -176,11 +216,14 @@ def apply(change: dict[str, Any], catalog: Catalog, rules: list[Rule]) -> tuple[
             if r.table == table and old in r.columns:
                 r.columns = [column if c == old else c for c in r.columns]
                 r.id = r.id.replace(f"{table}__{old}__", f"{table}__{column}__")
+            if r.table == table and r.kwargs.get("group_by") == old:
+                r.kwargs["group_by"] = column
             if r.kwargs.get("ref_table") == table and r.kwargs.get("ref_column") == old:
                 r.kwargs["ref_column"] = column
     elif action == "add_date_format":
         col = schema.column(column)
-        col.formats = [*col.formats, *[v for v in values if v not in col.formats]]
+        base = _formats(col)
+        col.formats = [*base, *[v for v in values if v not in base]]
     elif action == "set_decimal_comma":
         schema.column(column).formats = [tr.DECIMAL_COMMA]
     elif action == "add_allowed_value":

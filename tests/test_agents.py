@@ -17,7 +17,7 @@ from pipeline_builder.agents.coordinator import context_from_batch, run_investig
 from pipeline_builder.agents.incidents import Incident, detect
 from pipeline_builder.agents.loop import investigate
 from pipeline_builder.agents.specs import DQ_AGENT, SCHEMA_AGENT
-from pipeline_builder.approvals import ApprovalStore
+from pipeline_builder.approvals import ApprovalError, ApprovalStore
 from pipeline_builder.llm.base import ProviderError
 from pipeline_builder.llm.mock import ScriptedProvider
 from pipeline_builder.llm.pricing import Ledger, Price
@@ -203,7 +203,10 @@ def test_expired_request_cannot_be_approved(drifted: Path, store: Path, tmp_path
         fp,
     )
     clock[0] += timedelta(hours=73)
-    assert approvals.approve(inv.results[-1].approval_id or "", "r").status == "stale"
+    aid = inv.results[-1].approval_id or ""
+    with pytest.raises(ApprovalError, match="expired"):
+        approvals.approve(aid, "r")
+    assert approvals.get(aid).status == "stale"
 
 
 def test_weakening_a_rule_is_blocked(drifted: Path, store: Path) -> None:
@@ -381,3 +384,96 @@ def test_deterministic_investigation_matches_known_causes(drifted: Path, store: 
     assert status.outcome == "APPROVAL_REQUIRED" and status.recommended_change["values"] == ["on_hold"]  # type: ignore[index]
     dup = fallback.investigate(DQ_AGENT, by[("duplicate_keys", "order_id")], ctx)
     assert dup.root_cause == "duplicate_delivery" and dup.outcome == "RESOLVED"
+
+
+def test_contract_changes_keep_the_contract_consistent(drifted: Path, store: Path) -> None:
+    from pipeline_builder import typing_rules as tr
+    from pipeline_builder.agents import changes
+
+    ctx, _ = context_from_batch(drifted, store, AS_OF)
+    catalog, rules = contracts.load(store)
+    empty = {"action": "add_allowed_value", "table": "orders", "column": "status", "values": []}
+    assert not changes.verify(empty, catalog, rules, ctx.frames).ok
+
+    # A rename reaches every reference, including a group-median rule's grouping column.
+    rename_sku = {
+        "action": "map_renamed_column",
+        "table": "order_items",
+        "column": "item_sku",
+        "values": ["sku"],
+    }
+    _, renamed = changes.apply(rename_sku, catalog, rules)
+    grouped = [r for r in renamed if r.table == "order_items" and "group_by" in r.kwargs]
+    assert grouped and all(r.kwargs["group_by"] == "item_sku" for r in grouped)
+
+    # Adding a format to a column that relied on the defaults keeps the defaults.
+    col = next(c for c in catalog.tables["stores"].columns if c.logical_type == "date")
+    col.formats = []
+    add = {"action": "add_date_format", "table": "stores", "column": col.name, "values": ["%d.%m.%Y"]}
+    new_catalog, _ = changes.apply(add, catalog, rules)
+    assert set(tr.DATE_FORMATS) <= set(new_catalog.tables["stores"].column(col.name).formats)
+
+    # Any text parses as text: a text rename is measured against the old column's value rules.
+    frames = {**ctx.frames, "orders": ctx.frames["orders"].rename(columns={"channel": "sales_channel"})}
+    channel = {
+        "action": "map_renamed_column",
+        "table": "orders",
+        "column": "sales_channel",
+        "values": ["channel"],
+    }
+    assert changes.verify(channel, catalog, rules, frames).ok
+    frames["products"] = ctx.frames["products"].rename(columns={"product_name": "label"})
+    no_rule = {
+        "action": "map_renamed_column",
+        "table": "products",
+        "column": "label",
+        "values": ["product_name"],
+    }
+    check = changes.verify(no_rule, catalog, rules, frames)
+    assert not check.ok and "no value rule" in check.reasons[0]
+
+
+def test_evidence_must_concern_the_changed_table(drifted: Path, store: Path) -> None:
+    ctx, fp = context_from_batch(drifted, store, AS_OF)
+    inc = _incident(ctx, fp, "column_renamed", "order_total")
+    elsewhere = ("inspect_column_profile", {"table": "stores", "column": "region"})
+    r = investigate(
+        SCHEMA_AGENT,
+        inc,
+        ctx,
+        ScriptedProvider([[elsewhere], _final("RESOLVED", "source_column_renamed", ["c1_0"], RENAME)]),
+        SETTINGS,
+        FREE,
+        None,
+        EventLog(None),
+    )
+    assert r.outcome == "INSUFFICIENT_EVIDENCE" and "orders" in r.verification["reason"]
+
+
+def test_patch_apply_is_confined_to_the_models_folder(tmp_path: Path) -> None:
+    import hashlib
+
+    approvals = ApprovalStore(tmp_path / "a.db")
+    text = "select 1 as x\n"
+    sha = hashlib.sha256(text.encode()).hexdigest()
+    change = {"action": "apply_patch", "table": None, "column": None, "values": [], "patch_id": "p1"}
+    patch = {"model": "../../outside", "base_sha256": "0", "new_text": text, "diff": ""}
+    a = approvals.create("i1", "r1", change, {}, {"sha256": sha}, [], {}, {}, patch=patch)
+    approvals.approve(a.approval_id, "reviewer")
+    with pytest.raises(ApprovalError, match="not a model name"):
+        approvals.apply(a.approval_id, "reviewer", dbt_dir=tmp_path)
+    assert approvals.get(a.approval_id).status == "approved"  # released, not stuck mid-apply
+    assert not (tmp_path.parent / "outside.sql").exists()
+
+
+def test_redaction_covers_compound_names_and_unprefixed_numbers() -> None:
+    from pipeline_builder.agents.redact import clean, is_personal
+    from pipeline_builder.llm.settings import scrub
+
+    assert all(
+        is_personal(c) for c in ("firstName", "customerName", "phonenumber", "birthdate", "emailaddress")
+    )
+    assert not any(is_personal(c) for c in ("order_total", "status", "shipping_method"))
+    out = clean("050 123 4567 / 4111 1111 1111 1111 / 123-45-6789 / 2024-01-15", 200)
+    assert out == "<phone> / <id> / <id> / 2024-01-15"
+    assert scrub("Incorrect API key provided: sk-proj-****abcd.") == "Incorrect API key provided: sk-****."

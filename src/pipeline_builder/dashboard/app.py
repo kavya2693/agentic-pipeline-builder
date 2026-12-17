@@ -187,14 +187,13 @@ def investigation_page(gen: Path) -> None:
     pick = st.selectbox("Incident", [r["incident"] for r in rows])
     inv = next(i for i in data if i["incident"]["incident_id"] == pick)
     for r in inv["results"]:
-        st.markdown(
-            f"**{r['agent']} agent · {r['provider']} {r['model']} → {r['outcome']}** ({r['stop_reason']})"
-        )
-        st.write(r["summary"])
+        st.markdown(f"**{r['agent']} agent · {r['provider']} {r['model']} → {r['outcome']}**")
+        # Model-written text is shown as plain text, never rendered as markdown.
+        st.text(f"Stop reason: {r['stop_reason']}\nSummary (model's words): {r['summary']}")
         if r["calls"]:
             st.dataframe(pd.DataFrame(r["calls"]), hide_index=True, width="stretch")
         if r["evidence"]:
-            st.markdown("Evidence (each item cites a tool call that ran)")
+            st.markdown("Evidence: each item cites a tool call that ran; the finding is the model's claim")
             st.dataframe(pd.DataFrame(r["evidence"]), hide_index=True, width="stretch")
         if r["recommended_change"]:
             st.markdown("Recommended change")

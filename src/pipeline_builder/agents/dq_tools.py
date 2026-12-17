@@ -11,7 +11,14 @@ from pipeline_builder.agents.context import InvestigationContext, column_profile
 from pipeline_builder.agents.redact import sample_value
 from pipeline_builder.agents.tools import Tool, ident, obj, text
 from pipeline_builder.builder import table_order
-from pipeline_builder.validation import Rule, _edit_distance, build_rules, run_rules
+from pipeline_builder.validation import (
+    GROUP_MAX_RATIO,
+    GROUP_MIN_ROWS,
+    Rule,
+    _edit_distance,
+    build_rules,
+    run_rules,
+)
 
 
 def inspect_quarantine_summary(ctx: InvestigationContext, table: str | None) -> dict[str, Any]:
@@ -161,8 +168,10 @@ def evaluate_numeric_outliers(
             return {"error": "group_median needs group_by"}
         g = ctx.column(table, group_by)
         med = x.groupby(g).transform("median")
-        ratio = x / med
-        flagged = ratio > 5
+        n = x.groupby(g).transform("count")
+        ratio = (x / med).where(med > 0)
+        # The same conditions as the contract's group-median rule, so the counts agree with it.
+        flagged = g.notna() & (n >= GROUP_MIN_ROWS) & (ratio > GROUP_MAX_RATIO)
         out["flagged"] = int(flagged.sum())
         out["ratio_quantiles_of_flagged"] = (
             {k: round(float(v), 1) for k, v in ratio[flagged].quantile([0.1, 0.5, 0.9]).items()}

@@ -68,7 +68,12 @@ def run_dbt(
     ]
     if select:
         args += ["--select", select]
-    res = dbtRunner().invoke(args)
+    # dbt renders project Jinja, and env_var() can read the environment: keep credentials out of reach.
+    hidden = {k: os.environ.pop(k) for k in list(os.environ) if k.startswith(("OPENAI_", "LLM_"))}
+    try:
+        res = dbtRunner().invoke(args)
+    finally:
+        os.environ.update(hidden)
     out = read_results(results, bool(res.success), not_before=started)
     if res.exception is not None:
         out.ok = False

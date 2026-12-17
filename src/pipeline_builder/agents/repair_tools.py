@@ -20,9 +20,15 @@ from pathlib import Path
 from typing import Any
 
 from pipeline_builder.agents.context import InvestigationContext
-from pipeline_builder.agents.redact import clean, looks_like_instruction
+from pipeline_builder.agents.redact import EMAIL_RE, KEY_RE, clean, looks_like_instruction
 from pipeline_builder.agents.tools import Tool, ident, obj, text
 
+_KEYWORDS = (
+    "select from where and or not as on join left right inner outer full cross group by order "
+    "having union all distinct case when then else end is null in like between cast try_cast "
+    "with limit ref source config if endif for endfor set true false"
+)
+SQL_WORDS = frozenset(_KEYWORDS.split())
 OPERATIONS = ("replace_ref", "replace_source_table", "rename_column_reference", "restore_generated_model")
 REF_RE = re.compile(r"ref\(\s*'([A-Za-z0-9_]+)'\s*\)")
 SOURCE_RE = re.compile(r"source\(\s*'raw'\s*,\s*'([A-Za-z0-9_]+)'\s*\)")
@@ -85,10 +91,13 @@ def _regenerated(ctx: InvestigationContext, model: str) -> str | None:
 
 
 def _sanitised_sql(sql: str) -> str:
+    """Model files are editable by anyone with repo access: screen every line, code and comments alike."""
     lines = []
     for line in sql.splitlines():
-        if "--" in line and looks_like_instruction(line):
-            line = line.split("--")[0] + "-- <removed: instruction-like comment>"
+        if looks_like_instruction(line):
+            line = "-- <removed: instruction-like text>"
+        else:
+            line = EMAIL_RE.sub("<email>", KEY_RE.sub("<secret>", line))
         lines.append(line)
     out = "\n".join(lines)
     return out if len(out) <= MAX_MODEL_CHARS else out[:MAX_MODEL_CHARS] + "\n-- truncated"
@@ -220,6 +229,8 @@ def propose_structured_patch(
             known |= {f"{c}__text" for c in known}
             if new not in known:
                 return {"error": f"{new!r} is not a column in the contract"}
+            if old.lower() in SQL_WORDS:
+                return {"error": f"{old!r} is a SQL or Jinja keyword, not a column reference"}
             pattern = rf"\b{re.escape(old)}\b"
             replacement = new
         new_text, n = re.subn(pattern, replacement, current)

@@ -20,7 +20,7 @@ from pipeline_builder.agents import changes
 from pipeline_builder.agents.context import InvestigationContext, UnknownNameError
 from pipeline_builder.agents.incidents import Incident
 from pipeline_builder.agents.redact import clean
-from pipeline_builder.agents.repair_tools import RepairState
+from pipeline_builder.agents.repair_tools import RepairState, validate_candidate_patch
 from pipeline_builder.agents.specs import AgentSpec
 from pipeline_builder.agents.tools import ToolArgumentError, bounded, parse_arguments, signature, validate
 from pipeline_builder.llm.base import Provider, ProviderError, Usage
@@ -81,16 +81,27 @@ class Result:
         return asdict(self)
 
 
+def _screen(value: Any) -> Any:
+    """Facts carry names and values taken from the batch; screen every string in them."""
+    if isinstance(value, str):
+        return clean(value, 120)
+    if isinstance(value, dict):
+        return {clean(str(k), 60): _screen(v) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_screen(v) for v in value[:20]]
+    return value
+
+
 def user_prompt(incident: Incident, ctx: InvestigationContext, handoff: str | None) -> str:
     parts = [
         f"Incident {incident.incident_id} ({incident.kind}) in batch dated {ctx.batch_date}.",
-        f"Table: {incident.table or '-'}  Column: {incident.column or '-'}",
-        f"Detected: {incident.summary}",
-        f"Facts: {json.dumps(incident.facts, default=str)}",
-        f"Tables in batch: {', '.join(sorted(ctx.frames))}",
+        f"Table: {clean(incident.table or '-', 60)}  Column: {clean(incident.column or '-', 60)}",
+        f"Detected: {clean(incident.summary, 300)}",
+        f"Facts: {json.dumps(_screen(incident.facts), default=str)}",
+        f"Tables in batch: {', '.join(clean(t, 60) for t in sorted(ctx.frames))}",
     ]
     if handoff:
-        parts.append(f"Handed over by another agent: {handoff}")
+        parts.append(f"Handed over by another agent: {clean(handoff, 400)}")
     return "\n".join(parts)
 
 
@@ -151,6 +162,14 @@ def decide(
         return
     if action in changes.CONTRACT_ACTIONS:
         assert change is not None
+        cited = {e["tool_call_id"] for e in result.evidence}
+        about = [
+            c for c in result.calls if c.call_id in cited and c.arguments.get("table") == change["table"]
+        ]
+        if not about:
+            result.outcome = "INSUFFICIENT_EVIDENCE"
+            result.verification = {"reason": f"no cited tool call examined table {change.get('table')!r}"}
+            return
         catalog = ctx.contract_catalog or ctx.catalog
         rules = ctx.contract_rules or ctx.rules
         check = changes.verify(change, catalog, rules, ctx.frames)
@@ -164,9 +183,17 @@ def decide(
     if action == "apply_patch":
         assert change is not None
         pid = change.get("patch_id") or ""
+        known = repair is not None and pid in repair.patches
         build = (repair.results.get(pid, {}).get("build") if repair else None) or {}
-        ok = bool(build.get("ok")) and repair is not None and pid in repair.patches
-        result.verification = {"patch_id": pid, "isolated_build_ok": bool(build.get("ok")), "patch_known": ok}
+        # Static checks are re-run here by code, whether or not the model asked for them.
+        checks = validate_candidate_patch(ctx, repair, pid) if known and repair is not None else {}
+        ok = known and bool(build.get("ok")) and bool(checks.get("ok"))
+        result.verification = {
+            "patch_id": pid,
+            "patch_known": known,
+            "isolated_build_ok": bool(build.get("ok")),
+            "static_checks": checks,
+        }
         result.outcome = "APPROVAL_REQUIRED" if ok else "INSUFFICIENT_EVIDENCE"
         return
     result.outcome = (
@@ -215,9 +242,10 @@ def investigate(
         )
         if last:
             history = provider.note(history, "No more tool calls are available. Give your final answer now.")
-        est = _estimate_tokens(history)
+        est = _estimate_tokens([history, specs, schema])
         if est > settings.max_input_tokens:
             result.stop_reason = f"input token limit ({est} > {settings.max_input_tokens})"
+            result.outcome = "FALLBACK_USED"
             break
         if ledger is not None:
             try:

@@ -40,6 +40,8 @@ def price_for(settings: LLMSettings) -> Price:
     if settings.provider != "openai":
         return Price(0.0, 0.0)
     if settings.price_input_per_m is not None and settings.price_output_per_m is not None:
+        if settings.price_input_per_m <= 0 or settings.price_output_per_m <= 0:
+            raise ValueError("a paid provider needs prices above zero; a zero price would disable the budget")
         return Price(settings.price_input_per_m, settings.price_output_per_m)
     base = settings.model.split("-20")[0]  # dated snapshots share the family price
     if base not in PRICES_PER_M:
@@ -56,8 +58,12 @@ class Ledger:
         self.path = path
         self.limit_usd = limit_usd
         self.entries: list[dict[str, Any]] = []
-        if path.exists():
-            self.entries = json.loads(path.read_text())["entries"]
+        self._reload()
+
+    def _reload(self) -> None:
+        """Re-read before every check and write, so runs sharing the file see each other's spend."""
+        if self.path.exists():
+            self.entries = json.loads(self.path.read_text())["entries"]
 
     @property
     def spent_usd(self) -> float:
@@ -68,6 +74,7 @@ class Ledger:
         return round(self.limit_usd - self.spent_usd, 6)
 
     def check(self, worst_case_usd: float) -> None:
+        self._reload()
         if worst_case_usd > self.remaining_usd:
             raise BudgetExceededError(
                 f"next request could cost ${worst_case_usd:.4f}; ${self.remaining_usd:.4f} of "
@@ -75,6 +82,7 @@ class Ledger:
             )
 
     def record(self, model: str, input_tokens: int, output_tokens: int, usd: float, label: str) -> None:
+        self._reload()
         self.entries.append(
             {
                 "at": datetime.now(UTC).isoformat(timespec="seconds"),

@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 import sqlite3
 import uuid
 from contextlib import closing
@@ -109,6 +110,20 @@ def _sha(text: str) -> str:
     return hashlib.sha256(text.encode()).hexdigest()
 
 
+MODEL_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]{0,120}")
+
+
+def _model_file(dbt_dir: Path, model: str) -> Path | None:
+    """The model's file inside the project's models folder; never a link or a path outside it."""
+    if not MODEL_NAME.fullmatch(model):
+        raise ApprovalError(f"{model!r} is not a model name")
+    root = (dbt_dir / "models").resolve()
+    for path in root.rglob(f"{model}.sql"):
+        if not path.is_symlink() and path.resolve().is_relative_to(root):
+            return path
+    return None
+
+
 JSON_FIELDS = ("change", "original", "proposed", "evidence", "validation", "impact", "patch", "history")
 
 
@@ -192,9 +207,14 @@ class ApprovalStore:
         kind = "patch" if change["action"] in changes.PATCH_ACTIONS else "contract"
         if kind == "contract" and change["action"] not in changes.CONTRACT_ACTIONS:
             raise ApprovalError(f"{change['action']} is not an approvable change")
-        open_ = [a for a in self.requests(PENDING) if a.incident_id == incident_id and a.change == change]
-        if open_:
-            return open_[0]
+        key = _sha(patch["new_text"]) if patch else None
+        for a in self.requests(PENDING):
+            if a.incident_id != incident_id or a.change != change:
+                continue
+            if self._expired(a):
+                self._transition(a, STALE, "investigation", "expired; superseded by a new request")
+            elif (_sha(a.patch["new_text"]) if a.patch else None) == key:
+                return a
         now = self.now()
         a = Approval(
             approval_id="apr-" + uuid.uuid4().hex[:10],
@@ -227,7 +247,8 @@ class ApprovalStore:
         if a.status != PENDING:
             raise ApprovalError(f"{approval_id} is {a.status}, not pending")
         if self._expired(a):
-            return self._transition(a, STALE, reviewer, "expired before review")
+            self._transition(a, STALE, reviewer, "expired before review")
+            raise ApprovalError(f"{approval_id} expired before review and is now stale")
         a.reviewer, a.reviewed_at, a.note = reviewer, self.now().isoformat(timespec="seconds"), note
         return self._transition(a, status, reviewer, note)
 
@@ -240,15 +261,34 @@ class ApprovalStore:
     def _expired(self, a: Approval) -> bool:
         return self.now() > datetime.fromisoformat(a.expires_at)
 
+    def _claim(self, a: Approval, busy: str) -> None:
+        """Move the row to a working status only if nobody else has; two appliers cannot both pass."""
+        with closing(self._connect()) as con, con:
+            cur = con.execute(
+                "update approvals set status = ? where approval_id = ? and status = ?",
+                (busy, a.approval_id, a.status),
+            )
+        if cur.rowcount != 1:
+            raise ApprovalError(f"{a.approval_id} is being changed by another process")
+
+    def _release(self, a: Approval) -> None:
+        with closing(self._connect()) as con, con:
+            con.execute("update approvals set status = ? where approval_id = ?", (a.status, a.approval_id))
+
     def apply(self, approval_id: str, actor: str, dbt_dir: Path | None = None) -> Approval:
         a = self.get(approval_id)
         if a.status != APPROVED:
             raise ApprovalError(f"{approval_id} is {a.status}; only approved requests can be applied")
         if self._expired(a):
             return self._transition(a, STALE, actor, "expired")
-        if a.kind == "patch":
-            return self._apply_patch(a, actor, dbt_dir)
-        return self._apply_contract(a, actor)
+        self._claim(a, "applying")
+        try:
+            if a.kind == "patch":
+                return self._apply_patch(a, actor, dbt_dir)
+            return self._apply_contract(a, actor)
+        except BaseException:
+            self._release(a)
+            raise
 
     def _apply_contract(self, a: Approval, actor: str) -> Approval:
         store = Path(a.contract_path or "")
@@ -280,7 +320,9 @@ class ApprovalStore:
     def _apply_patch(self, a: Approval, actor: str, dbt_dir: Path | None) -> Approval:
         if dbt_dir is None or not a.patch:
             raise ApprovalError("applying a patch needs the dbt project folder")
-        target = next(iter((dbt_dir / "models").rglob(f"{a.patch['model']}.sql")), None)
+        if _sha(a.patch["new_text"]) != a.proposed.get("sha256"):
+            raise ApprovalError("stored patch text does not match the reviewed proposal")
+        target = _model_file(dbt_dir, a.patch["model"])
         if target is None:
             return self._transition(a, STALE, actor, f"model {a.patch['model']} no longer exists")
         current = target.read_text()
@@ -295,6 +337,14 @@ class ApprovalStore:
         a = self.get(approval_id)
         if a.status != APPLIED:
             raise ApprovalError(f"{approval_id} is {a.status}; only applied changes can be rolled back")
+        self._claim(a, "rolling_back")
+        try:
+            return self._rollback(a, actor, dbt_dir)
+        except BaseException:
+            self._release(a)
+            raise
+
+    def _rollback(self, a: Approval, actor: str, dbt_dir: Path | None) -> Approval:
         if a.kind == "contract":
             store = Path(a.contract_path or "")
             current = contracts.current_version(store)
@@ -302,8 +352,11 @@ class ApprovalStore:
                 raise ApprovalError(f"contract has moved on to {current}; roll that back first")
             back = contracts.rollback(store)
             return self._transition(a, ROLLED_BACK, actor, f"contract {current} -> {back.version}")
-        assert a.patch is not None and dbt_dir is not None
-        target = next(iter((dbt_dir / "models").rglob(f"{a.patch['model']}.sql")))
+        if a.patch is None or dbt_dir is None:
+            raise ApprovalError("rolling back a patch needs the dbt project folder")
+        target = _model_file(dbt_dir, a.patch["model"])
+        if target is None:
+            raise ApprovalError(f"model {a.patch['model']} no longer exists")
         if _sha(target.read_text()) != _sha(a.patch["new_text"]):
             raise ApprovalError("model file changed after the patch was applied")
         target.write_text(a.patch["original_text"])

@@ -196,6 +196,8 @@ def score(s: Scenario, arm: str, inc: Incident | None, results: list[Result], tw
     case = Case(s.name, s.family, arm, inc is not None, expected_outcomes=sorted(s.outcomes), twist=twist)
     if inc is None:
         case.missed_approval = s.approval_expected
+        case.cause_ok = False if s.causes else None
+        case.action_ok = False if s.actions else None
         return case
     final = results[-1]
     model_runs = [r for r in results if r.provider != "deterministic"]

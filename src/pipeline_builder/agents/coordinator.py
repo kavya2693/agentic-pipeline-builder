@@ -65,7 +65,6 @@ def context_from_batch(
     all_frames = {t: df for t, (_, df, _) in loaded.items()}
     inferred = infer_catalog({t: (p.name, df) for t, (p, df, _) in loaded.items()})
     frames = {t: all_frames[by_file[s.file]] for t, s in catalog.tables.items() if s.file in by_file}
-    files = {t: loaded[by_file[s.file]][2] for t, s in catalog.tables.items() if s.file in by_file}
     findings = drift.compare(catalog, rules, inferred, all_frames) if detect_drift else []
     broken = {(f.table, f.column) for f in drift.breaking(findings)}
     # Checks run on what the batch still has; what it lost is reported as drift.
@@ -120,7 +119,8 @@ def context_from_batch(
         contract_version=contracts.current_version(contract),
         raw=raw,
     )
-    return ctx, batch_fingerprint(files)
+    # Every file in the folder, as approvals.apply measures it: an extra file is a changed batch.
+    return ctx, batch_fingerprint({t: f for t, (_, _, f) in loaded.items()})
 
 
 def context_from_run(rc: RunContext, contract: Path | None = None) -> InvestigationContext:
@@ -159,6 +159,18 @@ def _impact(ctx: InvestigationContext, change: dict[str, Any]) -> dict[str, Any]
     return {"rows_flagged_on_column": int(rows), "table": tables[0] if tables else None}
 
 
+def _evidence(r: Result) -> list[dict[str, Any]]:
+    """Each cited call with what was actually run; the model's wording is kept but labelled as its claim."""
+    calls = {c.call_id: c for c in r.calls}
+    out = []
+    for e in r.evidence:
+        c = calls[e["tool_call_id"]]
+        out.append(
+            {"tool_call_id": c.call_id, "tool": c.tool, "arguments": c.arguments, "model_claim": e["finding"]}
+        )
+    return out
+
+
 def _request_approval(
     store: ApprovalStore,
     inv: Investigation,
@@ -178,7 +190,7 @@ def _request_approval(
             change,
             original={"model": patch.model, "sha256": patch.base_sha256},
             proposed={"model": patch.model, "diff": patch.diff, "sha256": record["new_text_sha256"]},
-            evidence=r.evidence,
+            evidence=_evidence(r),
             validation=r.verification | {"results": record["results"]},
             impact={"model": patch.model},
             contract_version=ctx.contract_version,
@@ -204,7 +216,7 @@ def _request_approval(
                 new_catalog,
                 new_rules,
             ),
-            evidence=r.evidence,
+            evidence=_evidence(r),
             validation=r.verification,
             impact=_impact(ctx, change),
             contract_path=ctx.contract_store,
