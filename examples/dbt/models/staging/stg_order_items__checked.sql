@@ -29,6 +29,14 @@ typed as (
     from cleaned
 ),
 
+grouped as (
+    select
+        *,
+        case when sku__text is not null then quantile_cont(unit_price, 0.5) over (partition by sku__text) end as unit_price__group_median,
+        case when sku__text is not null then count(unit_price) over (partition by sku__text) else 0 end as unit_price__group_rows
+    from typed
+),
+
 parent_0 as (
     select distinct case when regexp_full_match({{ clean_text('order_id') }}, '^[+-]?(?:0|[1-9]\d*|[1-9]\d{0,2}(?:,\d{3})+)$') then try_cast(replace({{ clean_text('order_id') }}, ',', '') as bigint) end as k
     from {{ source('raw', 'orders') }}
@@ -41,7 +49,7 @@ parent_1 as (
 
 flagged as (
     select
-        typed.*,
+        grouped.*,
         list_filter([
             case when _key_seq > 1 then 'order_items__pk__unique' end,
             case when order_id__text is null then 'order_items__order_id__not_null' end,
@@ -61,15 +69,15 @@ flagged as (
             case when coalesce(discount_pct < 0, false) then 'order_items__discount_pct__non_negative' end,
             case when (order_id is not null and parent_0.k is null) then 'order_items__order_id__references_orders' end,
             case when (sku is not null and parent_1.k is null) then 'order_items__sku__references_products' end
-        ], x -> x is not null) as failed_rules,
+        ], lambda x: x is not null) as failed_rules,
         list_filter([
             case when coalesce(quantity > 60.0, false) then 'order_items__quantity__outlier' end,
-            case when coalesce(unit_price > 27672.612, false) then 'order_items__unit_price__outlier' end,
+            case when coalesce(unit_price > 5.0 * unit_price__group_median and unit_price__group_rows >= 5 and unit_price__group_median > 0, false) then 'order_items__unit_price__group_outlier' end,
             case when coalesce(discount_pct > 2.5, false) then 'order_items__discount_pct__outlier' end
-        ], x -> x is not null) as warned_rules
-    from typed
-    left join parent_0 on parent_0.k = typed.order_id
-    left join parent_1 on parent_1.k = typed.sku
+        ], lambda x: x is not null) as warned_rules
+    from grouped
+    left join parent_0 on parent_0.k = grouped.order_id
+    left join parent_1 on parent_1.k = grouped.sku
 )
 
 select * from flagged

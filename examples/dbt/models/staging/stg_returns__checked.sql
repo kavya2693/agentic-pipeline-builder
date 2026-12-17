@@ -52,17 +52,17 @@ flagged as (
             case when (sku__text is not null and not regexp_full_match(sku__text, '^[A-Z]{3}\-\d{6}$')) then 'returns__sku__pattern' end,
             case when returned_on__text is null then 'returns__returned_on__not_null' end,
             case when (returned_on__text is not null and returned_on is null) then 'returns__returned_on__type' end,
-            case when coalesce(returned_on < timestamp '1990-01-01' or returned_on >= timestamp '2026-02-01' + interval 1 day, false) then 'returns__returned_on__window' end,
+            case when coalesce(returned_on < timestamp '1990-01-01' or returned_on >= timestamp '{{ var("batch_date") }}' + interval 1 day, false) then 'returns__returned_on__window' end,
             case when (reason__text is not null and lower(reason__text) not in ('changed_mind', 'damaged', 'late_delivery', 'not_as_described', 'wrong_size')) then 'returns__reason__in_set' end,
             case when refund_amount__text is null then 'returns__refund_amount__not_null' end,
             case when (refund_amount__text is not null and refund_amount is null) then 'returns__refund_amount__type' end,
             case when coalesce(refund_amount < 0, false) then 'returns__refund_amount__non_negative' end,
             case when (order_id is not null and parent_0.k is null) then 'returns__order_id__references_orders' end,
             case when (sku is not null and parent_1.k is null) then 'returns__sku__references_products' end
-        ], x -> x is not null) as failed_rules,
+        ], lambda x: x is not null) as failed_rules,
         list_filter([
             case when coalesce(refund_amount > 74397.81, false) then 'returns__refund_amount__outlier' end
-        ], x -> x is not null) as warned_rules
+        ], lambda x: x is not null) as warned_rules
     from typed
     left join parent_0 on parent_0.k = typed.order_id
     left join parent_1 on parent_1.k = typed.sku

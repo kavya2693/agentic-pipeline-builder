@@ -11,6 +11,7 @@ tables:
       distinct_ratio: 0.995025
       is_identifier: true
       description: ''
+      warnings: []
     - name: email
       logical_type: string
       formats: []
@@ -18,6 +19,7 @@ tables:
       distinct_ratio: 0.994717
       is_identifier: false
       description: ''
+      warnings: []
     - name: first_name
       logical_type: string
       formats: []
@@ -25,6 +27,7 @@ tables:
       distinct_ratio: 0.00073
       is_identifier: false
       description: ''
+      warnings: []
     - name: last_name
       logical_type: string
       formats: []
@@ -32,6 +35,7 @@ tables:
       distinct_ratio: 0.000663
       is_identifier: false
       description: ''
+      warnings: []
     - name: signup_date
       logical_type: date
       formats:
@@ -41,6 +45,7 @@ tables:
       distinct_ratio: 0.038955
       is_identifier: false
       description: ''
+      warnings: []
     - name: country
       logical_type: string
       formats: []
@@ -48,6 +53,7 @@ tables:
       distinct_ratio: 0.0001
       is_identifier: false
       description: ''
+      warnings: []
     - name: loyalty_tier
       logical_type: string
       formats: []
@@ -55,6 +61,7 @@ tables:
       distinct_ratio: 6.6e-05
       is_identifier: false
       description: ''
+      warnings: []
     - name: phone
       logical_type: string
       formats: []
@@ -62,6 +69,7 @@ tables:
       distinct_ratio: 0.994669
       is_identifier: false
       description: ''
+      warnings: []
     - name: postal_code
       logical_type: string
       formats: []
@@ -69,6 +77,7 @@ tables:
       distinct_ratio: 0.749138
       is_identifier: false
       description: ''
+      warnings: []
     - name: marketing_opt_in
       logical_type: boolean
       formats: []
@@ -76,6 +85,7 @@ tables:
       distinct_ratio: 6.6e-05
       is_identifier: false
       description: ''
+      warnings: []
     - name: birth_year
       logical_type: integer
       formats: []
@@ -83,6 +93,7 @@ tables:
       distinct_ratio: 0.001216
       is_identifier: false
       description: ''
+      warnings: []
     primary_key:
     - customer_id
   order_items:
@@ -97,6 +108,7 @@ tables:
       distinct_ratio: 0.41125
       is_identifier: true
       description: ''
+      warnings: []
     - name: line_number
       logical_type: integer
       formats: []
@@ -104,6 +116,7 @@ tables:
       distinct_ratio: 8.0e-06
       is_identifier: false
       description: ''
+      warnings: []
     - name: sku
       logical_type: string
       formats: []
@@ -111,6 +124,7 @@ tables:
       distinct_ratio: 0.008996
       is_identifier: true
       description: ''
+      warnings: []
     - name: quantity
       logical_type: integer
       formats: []
@@ -118,6 +132,7 @@ tables:
       distinct_ratio: 0.000193
       is_identifier: false
       description: ''
+      warnings: []
     - name: unit_price
       logical_type: decimal
       formats: []
@@ -125,6 +140,7 @@ tables:
       distinct_ratio: 0.126789
       is_identifier: false
       description: ''
+      warnings: []
     - name: discount_pct
       logical_type: decimal
       formats: []
@@ -132,6 +148,7 @@ tables:
       distinct_ratio: 5.0e-06
       is_identifier: false
       description: ''
+      warnings: []
     primary_key:
     - order_id
     - line_number
@@ -147,6 +164,7 @@ tables:
       distinct_ratio: 0.995025
       is_identifier: true
       description: ''
+      warnings: []
     - name: customer_id
       logical_type: integer
       formats: []
@@ -154,6 +172,7 @@ tables:
       distinct_ratio: 0.13671
       is_identifier: true
       description: ''
+      warnings: []
     - name: store_id
       logical_type: string
       formats: []
@@ -161,6 +180,7 @@ tables:
       distinct_ratio: 0.000299
       is_identifier: true
       description: ''
+      warnings: []
     - name: ordered_at
       logical_type: timestamp
       formats:
@@ -170,6 +190,7 @@ tables:
       distinct_ratio: 0.97845
       is_identifier: false
       description: ''
+      warnings: []
     - name: status
       logical_type: string
       formats: []
@@ -177,6 +198,7 @@ tables:
       distinct_ratio: 2.7e-05
       is_identifier: false
       description: ''
+      warnings: []
     - name: channel
       logical_type: string
       formats: []
@@ -184,6 +206,7 @@ tables:
       distinct_ratio: 7.0e-06
       is_identifier: false
       description: ''
+      warnings: []
     - name: order_total
       logical_type: decimal
       formats: []
@@ -191,6 +214,7 @@ tables:
       distinct_ratio: 0.593129
       is_identifier: false
       description: ''
+      warnings: []
     - name: discount_code
       logical_type: string
       formats: []
@@ -198,6 +222,7 @@ tables:
       distinct_ratio: 6.2e-05
       is_identifier: false
       description: ''
+      warnings: []
     - name: is_gift
       logical_type: boolean
       formats: []
@@ -205,6 +230,7 @@ tables:
       distinct_ratio: 5.0e-06
       is_identifier: false
       description: ''
+      warnings: []
     primary_key:
     - order_id
   payments:
@@ -219,6 +245,7 @@ tables:
       distinct_ratio: 0.995024
       is_identifier: true
       description: ''
+      warnings: []
     - name: order_ref
       logical_type: integer
       formats: []
@@ -226,6 +253,7 @@ tables:
       distinct_ratio: 0.938877
       is_identifier: true
       description: ''
+      warnings: []
     - name: paid_at
       logical_type: timestamp
       formats:
@@ -234,6 +262,7 @@ tables:
       distinct_ratio: 0.991425
       is_identifier: false
       description: ''
+      warnings: []
     - name: method
       logical_type: string
       formats: []
@@ -241,6 +270,7 @@ tables:
       distinct_ratio: 1.7e-05
       is_identifier: false
       description: ''
+      warnings: []
     - name: amount
       logical_type: decimal
       formats: []
@@ -248,6 +278,7 @@ tables:
       distinct_ratio: 0.576395
       is_identifier: false
       description: ''
+      warnings: []
     - name: currency
       logical_type: string
       formats: []
@@ -255,6 +286,7 @@ tables:
       distinct_ratio: 7.0e-06
       is_identifier: false
       description: ''
+      warnings: []
     - name: is_settled
       logical_type: boolean
       formats: []
@@ -262,6 +294,7 @@ tables:
       distinct_ratio: 5.0e-06
       is_identifier: false
       description: ''
+      warnings: []
     primary_key:
     - payment_id
   products:
@@ -276,6 +309,7 @@ tables:
       distinct_ratio: 1.0
       is_identifier: true
       description: ''
+      warnings: []
     - name: product_name
       logical_type: string
       formats: []
@@ -283,6 +317,7 @@ tables:
       distinct_ratio: 1.0
       is_identifier: false
       description: ''
+      warnings: []
     - name: category
       logical_type: string
       formats: []
@@ -290,6 +325,7 @@ tables:
       distinct_ratio: 0.002
       is_identifier: false
       description: ''
+      warnings: []
     - name: list_price
       logical_type: decimal
       formats: []
@@ -297,6 +333,7 @@ tables:
       distinct_ratio: 0.934
       is_identifier: false
       description: ''
+      warnings: []
     - name: launched_on
       logical_type: date
       formats:
@@ -305,6 +342,7 @@ tables:
       distinct_ratio: 0.467
       is_identifier: false
       description: ''
+      warnings: []
     - name: is_active
       logical_type: boolean
       formats: []
@@ -312,6 +350,7 @@ tables:
       distinct_ratio: 0.0005
       is_identifier: false
       description: ''
+      warnings: []
     - name: weight_kg
       logical_type: decimal
       formats: []
@@ -319,6 +358,7 @@ tables:
       distinct_ratio: 0.61361
       is_identifier: false
       description: ''
+      warnings: []
     - name: attributes_brand
       logical_type: string
       formats: []
@@ -326,6 +366,7 @@ tables:
       distinct_ratio: 0.0025
       is_identifier: false
       description: ''
+      warnings: []
     - name: attributes_color
       logical_type: string
       formats: []
@@ -333,6 +374,7 @@ tables:
       distinct_ratio: 0.002013
       is_identifier: false
       description: ''
+      warnings: []
     primary_key:
     - sku
   returns:
@@ -347,6 +389,7 @@ tables:
       distinct_ratio: 1.0
       is_identifier: true
       description: ''
+      warnings: []
     - name: order_id
       logical_type: integer
       formats: []
@@ -354,6 +397,7 @@ tables:
       distinct_ratio: 1.0
       is_identifier: true
       description: ''
+      warnings: []
     - name: sku
       logical_type: string
       formats: []
@@ -361,6 +405,7 @@ tables:
       distinct_ratio: 0.174202
       is_identifier: true
       description: ''
+      warnings: []
     - name: returned_on
       logical_type: date
       formats:
@@ -369,6 +414,7 @@ tables:
       distinct_ratio: 0.038723
       is_identifier: false
       description: ''
+      warnings: []
     - name: reason
       logical_type: string
       formats: []
@@ -376,6 +422,7 @@ tables:
       distinct_ratio: 0.000285
       is_identifier: false
       description: ''
+      warnings: []
     - name: refund_amount
       logical_type: decimal
       formats: []
@@ -383,6 +430,7 @@ tables:
       distinct_ratio: 0.802912
       is_identifier: false
       description: ''
+      warnings: []
     primary_key:
     - return_id
   stores:
@@ -397,6 +445,7 @@ tables:
       distinct_ratio: 1.0
       is_identifier: true
       description: ''
+      warnings: []
     - name: store_name
       logical_type: string
       formats: []
@@ -404,6 +453,7 @@ tables:
       distinct_ratio: 1.0
       is_identifier: false
       description: ''
+      warnings: []
     - name: region
       logical_type: string
       formats: []
@@ -411,6 +461,7 @@ tables:
       distinct_ratio: 0.05
       is_identifier: false
       description: ''
+      warnings: []
     - name: opened_on
       logical_type: date
       formats:
@@ -419,6 +470,7 @@ tables:
       distinct_ratio: 0.975
       is_identifier: false
       description: ''
+      warnings: []
     - name: is_online
       logical_type: boolean
       formats: []
@@ -426,6 +478,7 @@ tables:
       distinct_ratio: 0.016667
       is_identifier: false
       description: ''
+      warnings: []
     - name: square_meters
       logical_type: integer
       formats: []
@@ -433,6 +486,7 @@ tables:
       distinct_ratio: 0.991453
       is_identifier: false
       description: ''
+      warnings: []
     primary_key:
     - store_id
 foreign_keys:

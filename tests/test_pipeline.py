@@ -1,5 +1,6 @@
 """End to end on a small drop: the generated dbt project must build and agree with pandas."""
 
+import inspect
 import itertools
 import json
 import sys
@@ -133,6 +134,10 @@ def test_generated_dag_fails_fast_on_deterministic_errors(
     code = (built.cfg.out / "airflow" / "dags" / "raw_drop_pipeline.py").read_text()
     exec(compile(code, "raw_drop_pipeline.py", "exec"), {})
     snapshot = stub["tasks"]["snapshot_batch"]
+    # Airflow hands its whole task context to a callable whose signature takes **kwargs.
+    for task in stub["tasks"].values():
+        params = inspect.signature(task.kw["python_callable"]).parameters.values()
+        assert not any(p.kind is p.VAR_KEYWORD for p in params), task.task_id
     with pytest.raises(stub["fail"]):
         snapshot.kw["python_callable"](
             raw_dir=str(tmp_path / "empty"),

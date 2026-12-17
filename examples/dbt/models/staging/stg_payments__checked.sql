@@ -46,7 +46,7 @@ flagged as (
             case when (order_ref__text is not null and order_ref is null) then 'payments__order_ref__type' end,
             case when paid_at__text is null then 'payments__paid_at__not_null' end,
             case when (paid_at__text is not null and paid_at is null) then 'payments__paid_at__type' end,
-            case when coalesce(paid_at < timestamp '1990-01-01' or paid_at >= timestamp '2026-02-01' + interval 1 day, false) then 'payments__paid_at__window' end,
+            case when coalesce(paid_at < timestamp '1990-01-01' or paid_at >= timestamp '{{ var("batch_date") }}' + interval 1 day, false) then 'payments__paid_at__window' end,
             case when method__text is null then 'payments__method__not_null' end,
             case when (method__text is not null and lower(method__text) not in ('bank_transfer', 'card', 'cod', 'paypal_x', 'wallet')) then 'payments__method__in_set' end,
             case when amount__text is null then 'payments__amount__not_null' end,
@@ -57,10 +57,10 @@ flagged as (
             case when is_settled__text is null then 'payments__is_settled__not_null' end,
             case when (is_settled__text is not null and is_settled is null) then 'payments__is_settled__type' end,
             case when (order_ref is not null and parent_0.k is null) then 'payments__order_ref__references_orders' end
-        ], x -> x is not null) as failed_rules,
+        ], lambda x: x is not null) as failed_rules,
         list_filter([
             case when coalesce(amount > 118492.424, false) then 'payments__amount__outlier' end
-        ], x -> x is not null) as warned_rules
+        ], lambda x: x is not null) as warned_rules
     from typed
     left join parent_0 on parent_0.k = typed.order_ref
 )

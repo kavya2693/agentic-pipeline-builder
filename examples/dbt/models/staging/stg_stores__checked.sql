@@ -41,15 +41,15 @@ flagged as (
             case when (region__text is not null and lower(region__text) not in ('central', 'east', 'north', 'online', 'south', 'west')) then 'stores__region__in_set' end,
             case when opened_on__text is null then 'stores__opened_on__not_null' end,
             case when (opened_on__text is not null and opened_on is null) then 'stores__opened_on__type' end,
-            case when coalesce(opened_on < timestamp '1990-01-01' or opened_on >= timestamp '2026-02-01' + interval 1 day, false) then 'stores__opened_on__window' end,
+            case when coalesce(opened_on < timestamp '1990-01-01' or opened_on >= timestamp '{{ var("batch_date") }}' + interval 1 day, false) then 'stores__opened_on__window' end,
             case when is_online__text is null then 'stores__is_online__not_null' end,
             case when (is_online__text is not null and is_online is null) then 'stores__is_online__type' end,
             case when (square_meters__text is not null and square_meters is null) then 'stores__square_meters__type' end,
             case when coalesce(square_meters < 0, false) then 'stores__square_meters__non_negative' end
-        ], x -> x is not null) as failed_rules,
+        ], lambda x: x is not null) as failed_rules,
         list_filter([
             case when coalesce(square_meters > 58820.0, false) then 'stores__square_meters__outlier' end
-        ], x -> x is not null) as warned_rules
+        ], lambda x: x is not null) as warned_rules
     from typed
 )
 

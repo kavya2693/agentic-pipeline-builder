@@ -84,9 +84,9 @@ rules:
   - signup_date
   kwargs:
     min_value: '1990-01-01'
-    max_value: '2026-02-01'
+    max_value_ref: batch_date
   severity: block
-  evidence: dates must fall between 1990-01-01 and the run date 2026-02-01
+  evidence: dates must fall between 1990-01-01 and the batch date
 - id: customers__country__not_null
   table: customers
   expectation: expect_column_values_to_not_be_null
@@ -322,15 +322,17 @@ rules:
     min_value: 0
   severity: block
   evidence: 100.00% of values >= 0
-- id: order_items__unit_price__outlier
+- id: order_items__unit_price__group_outlier
   table: order_items
-  expectation: expect_column_values_to_be_between
+  expectation: expect_column_values_to_be_within_ratio_of_group_median
   columns:
   - unit_price
   kwargs:
-    max_value: 27672.612
+    group_by: sku
+    max_ratio: 5.0
+    min_group_rows: 5
   severity: warn
-  evidence: p99 2767.26 x 10
+  evidence: spread within sku is 2% of the overall spread (log scale)
 - id: order_items__discount_pct__not_null
   table: order_items
   expectation: expect_column_values_to_not_be_null
@@ -452,9 +454,9 @@ rules:
   - ordered_at
   kwargs:
     min_value: '1990-01-01'
-    max_value: '2026-02-01'
+    max_value_ref: batch_date
   severity: block
-  evidence: dates must fall between 1990-01-01 and the run date 2026-02-01
+  evidence: dates must fall between 1990-01-01 and the batch date
 - id: orders__status__not_null
   table: orders
   expectation: expect_column_values_to_not_be_null
@@ -624,9 +626,9 @@ rules:
   - paid_at
   kwargs:
     min_value: '1990-01-01'
-    max_value: '2026-02-01'
+    max_value_ref: batch_date
   severity: block
-  evidence: dates must fall between 1990-01-01 and the run date 2026-02-01
+  evidence: dates must fall between 1990-01-01 and the batch date
 - id: payments__method__not_null
   table: payments
   expectation: expect_column_values_to_not_be_null
@@ -840,9 +842,9 @@ rules:
   - launched_on
   kwargs:
     min_value: '1990-01-01'
-    max_value: '2026-02-01'
+    max_value_ref: batch_date
   severity: block
-  evidence: dates must fall between 1990-01-01 and the run date 2026-02-01
+  evidence: dates must fall between 1990-01-01 and the batch date
 - id: products__is_active__not_null
   table: products
   expectation: expect_column_values_to_not_be_null
@@ -1015,9 +1017,9 @@ rules:
   - returned_on
   kwargs:
     min_value: '1990-01-01'
-    max_value: '2026-02-01'
+    max_value_ref: batch_date
   severity: block
-  evidence: dates must fall between 1990-01-01 and the run date 2026-02-01
+  evidence: dates must fall between 1990-01-01 and the batch date
 - id: returns__reason__in_set
   table: returns
   expectation: expect_column_values_to_be_in_set
@@ -1149,9 +1151,9 @@ rules:
   - opened_on
   kwargs:
     min_value: '1990-01-01'
-    max_value: '2026-02-01'
+    max_value_ref: batch_date
   severity: block
-  evidence: dates must fall between 1990-01-01 and the run date 2026-02-01
+  evidence: dates must fall between 1990-01-01 and the batch date
 - id: stores__is_online__not_null
   table: stores
   expectation: expect_column_values_to_not_be_null

@@ -148,7 +148,7 @@ def checked_model(schema: TableSchema, rules: list[Rule], catalog: Catalog) -> s
         ]
         if not items:
             return "[]::varchar[]"
-        return "list_filter([\n" + ",\n".join(items) + "\n        ], x -> x is not null)"
+        return "list_filter([\n" + ",\n".join(items) + "\n        ], lambda x: x is not null)"
 
     base = "grouped" if group_rules else "typed"
     lines.append(f"flagged as (\n    select\n        {base}.*,")
@@ -517,6 +517,7 @@ validate_drop  run the validation rules on the same snapshot; stop if a table qu
 dbt_build      build and test staging, quarantine and mart models for the batch date
 """
 
+import functools
 from datetime import datetime, timedelta
 
 from airflow import DAG
@@ -540,6 +541,9 @@ BATCH_DIR = BATCH_ROOT + "/{{{{ ts_nodash }}}}"
 def fail_fast(fn):
     """Retries are for transient faults. A data or project failure would fail the same way again."""
 
+    # wraps keeps fn's signature visible: Airflow then passes only op_kwargs, not the whole
+    # task context it hands to any callable that accepts **kwargs.
+    @functools.wraps(fn)
     def call(**kwargs):
         try:
             return fn(**kwargs)

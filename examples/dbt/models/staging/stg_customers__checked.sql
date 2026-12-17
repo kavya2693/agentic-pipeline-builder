@@ -52,7 +52,7 @@ flagged as (
             case when last_name__text is null then 'customers__last_name__not_null' end,
             case when signup_date__text is null then 'customers__signup_date__not_null' end,
             case when (signup_date__text is not null and signup_date is null) then 'customers__signup_date__type' end,
-            case when coalesce(signup_date < timestamp '1990-01-01' or signup_date >= timestamp '2026-02-01' + interval 1 day, false) then 'customers__signup_date__window' end,
+            case when coalesce(signup_date < timestamp '1990-01-01' or signup_date >= timestamp '{{ var("batch_date") }}' + interval 1 day, false) then 'customers__signup_date__window' end,
             case when country__text is null then 'customers__country__not_null' end,
             case when (country__text is not null and lower(country__text) not in ('ae', 'bh', 'kw', 'om', 'qa', 'sa')) then 'customers__country__in_set' end,
             case when loyalty_tier__text is null then 'customers__loyalty_tier__not_null' end,
@@ -64,10 +64,10 @@ flagged as (
             case when (marketing_opt_in__text is not null and marketing_opt_in is null) then 'customers__marketing_opt_in__type' end,
             case when (birth_year__text is not null and birth_year is null) then 'customers__birth_year__type' end,
             case when coalesce(birth_year < 0, false) then 'customers__birth_year__non_negative' end
-        ], x -> x is not null) as failed_rules,
+        ], lambda x: x is not null) as failed_rules,
         list_filter([
             case when coalesce(birth_year > 20060.0, false) then 'customers__birth_year__outlier' end
-        ], x -> x is not null) as warned_rules
+        ], lambda x: x is not null) as warned_rules
     from typed
 )
 

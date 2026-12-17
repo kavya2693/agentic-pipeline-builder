@@ -103,6 +103,9 @@ models:
     description: Decimal.
     data_tests:
     - not_null
+  - name: has_unresolved_parent
+    description: True when a reference to orders, products has no clean parent row (parent quarantined or never
+      sent).
   data_tests:
   - unique_combination:
       arguments:
@@ -190,6 +193,9 @@ models:
     description: Boolean.
     data_tests:
     - not_null
+  - name: has_unresolved_parent
+    description: True when a reference to customers, stores has no clean parent row (parent quarantined or never
+      sent).
 - name: stg_orders__rejected
   description: Quarantined rows of orders.csv and the rule ids they failed.
 - name: stg_orders__checked
@@ -246,6 +252,8 @@ models:
     description: Boolean.
     data_tests:
     - not_null
+  - name: has_unresolved_parent
+    description: True when a reference to orders has no clean parent row (parent quarantined or never sent).
 - name: stg_payments__rejected
   description: Quarantined rows of payments.csv and the rule ids they failed.
 - name: stg_payments__checked
@@ -376,6 +384,9 @@ models:
     description: Decimal.
     data_tests:
     - not_null
+  - name: has_unresolved_parent
+    description: True when a reference to orders, products has no clean parent row (parent quarantined or never
+      sent).
 - name: stg_returns__rejected
   description: Quarantined rows of returns.jsonl and the rule ids they failed.
 - name: stg_returns__checked

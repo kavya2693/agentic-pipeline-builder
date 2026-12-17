@@ -58,7 +58,7 @@ flagged as (
             case when (store_id__text is not null and not regexp_full_match(store_id__text, '^[A-Z]{2}\-\d{4}$')) then 'orders__store_id__pattern' end,
             case when ordered_at__text is null then 'orders__ordered_at__not_null' end,
             case when (ordered_at__text is not null and ordered_at is null) then 'orders__ordered_at__type' end,
-            case when coalesce(ordered_at < timestamp '1990-01-01' or ordered_at >= timestamp '2026-02-01' + interval 1 day, false) then 'orders__ordered_at__window' end,
+            case when coalesce(ordered_at < timestamp '1990-01-01' or ordered_at >= timestamp '{{ var("batch_date") }}' + interval 1 day, false) then 'orders__ordered_at__window' end,
             case when status__text is null then 'orders__status__not_null' end,
             case when (status__text is not null and lower(status__text) not in ('cancel', 'cancelled', 'delivered', 'pending_x', 'placed', 'returned', 'shipped')) then 'orders__status__in_set' end,
             case when channel__text is null then 'orders__channel__not_null' end,
@@ -71,10 +71,10 @@ flagged as (
             case when (is_gift__text is not null and is_gift is null) then 'orders__is_gift__type' end,
             case when (customer_id is not null and parent_0.k is null) then 'orders__customer_id__references_customers' end,
             case when (store_id is not null and parent_1.k is null) then 'orders__store_id__references_stores' end
-        ], x -> x is not null) as failed_rules,
+        ], lambda x: x is not null) as failed_rules,
         list_filter([
             case when coalesce(order_total > 124461.693, false) then 'orders__order_total__outlier' end
-        ], x -> x is not null) as warned_rules
+        ], lambda x: x is not null) as warned_rules
     from typed
     left join parent_0 on parent_0.k = typed.customer_id
     left join parent_1 on parent_1.k = typed.store_id

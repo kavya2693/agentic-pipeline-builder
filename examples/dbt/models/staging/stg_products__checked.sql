@@ -50,7 +50,7 @@ flagged as (
             case when coalesce(list_price < 0, false) then 'products__list_price__non_negative' end,
             case when launched_on__text is null then 'products__launched_on__not_null' end,
             case when (launched_on__text is not null and launched_on is null) then 'products__launched_on__type' end,
-            case when coalesce(launched_on < timestamp '1990-01-01' or launched_on >= timestamp '2026-02-01' + interval 1 day, false) then 'products__launched_on__window' end,
+            case when coalesce(launched_on < timestamp '1990-01-01' or launched_on >= timestamp '{{ var("batch_date") }}' + interval 1 day, false) then 'products__launched_on__window' end,
             case when is_active__text is null then 'products__is_active__not_null' end,
             case when (is_active__text is not null and is_active is null) then 'products__is_active__type' end,
             case when (weight_kg__text is not null and weight_kg is null) then 'products__weight_kg__type' end,
@@ -58,11 +58,11 @@ flagged as (
             case when attributes_brand__text is null then 'products__attributes_brand__not_null' end,
             case when (attributes_brand__text is not null and lower(attributes_brand__text) not in ('aster', 'borealis', 'cedar', 'dune', 'ember', 'falcon', 'garnet', 'harbor', 'iris', 'juniper')) then 'products__attributes_brand__in_set' end,
             case when (attributes_color__text is not null and lower(attributes_color__text) not in ('beige', 'black', 'blue', 'green', 'grey', 'red', 'white')) then 'products__attributes_color__in_set' end
-        ], x -> x is not null) as failed_rules,
+        ], lambda x: x is not null) as failed_rules,
         list_filter([
             case when coalesce(list_price > 23634.019, false) then 'products__list_price__outlier' end,
             case when coalesce(weight_kg > 103.7345, false) then 'products__weight_kg__outlier' end
-        ], x -> x is not null) as warned_rules
+        ], lambda x: x is not null) as warned_rules
     from typed
 )
 
