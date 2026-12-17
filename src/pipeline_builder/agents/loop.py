@@ -126,7 +126,8 @@ def _run_tool(
         return {"error": clean(str(exc), 300)}, args, False
     except Exception as exc:  # a tool bug must not end the investigation or leak a traceback
         return {"error": f"tool failed: {type(exc).__name__}"}, args, False
-    return out, args, "error" not in out
+    # A build result carries an empty "error" field when it succeeds.
+    return out, args, not out.get("error")
 
 
 def decide(

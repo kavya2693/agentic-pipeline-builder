@@ -535,3 +535,20 @@ def test_misses_are_labelled_escalated_failed_or_wrong() -> None:
     assert classify_miss(case(False), result(ie, ie, "column_removed"), causes) == "wrong"
     assert classify_miss(case(False, False), result("RESOLVED", "RESOLVED", "x"), causes) == "wrong"
     assert classify_miss(case(True, False), result(ie, ie, "x", evidence=False), causes) == "wrong"
+
+
+def test_a_result_with_an_empty_error_field_counts_as_success() -> None:
+    from pipeline_builder.agents.loop import _run_tool
+    from pipeline_builder.agents.specs import AgentSpec
+    from pipeline_builder.agents.tools import Tool, obj
+
+    def build(ctx: Any, **_: Any) -> dict[str, Any]:
+        return {"ok": True, "error": ""}
+
+    def broken(ctx: Any, **_: Any) -> dict[str, Any]:
+        return {"error": "compile failed"}
+
+    tools = [Tool("build", "b", obj({}), build), Tool("broken", "b", obj({}), broken)]
+    spec = AgentSpec("repair", "p", tools, ("unknown",), ("no_change",))
+    assert _run_tool(spec, None, "build", "{}")[2] is True  # type: ignore[arg-type]
+    assert _run_tool(spec, None, "broken", "{}")[2] is False  # type: ignore[arg-type]
