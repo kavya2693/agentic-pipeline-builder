@@ -76,6 +76,7 @@ Defaults, all set in `.env` or the environment:
 | Limit | Default |
 |---|---|
 | model turns | 6 (`LLM_MAX_ITERATIONS`) |
+| model turns, repair agent | 10 (`LLM_REPAIR_MAX_ITERATIONS`) |
 | tool calls | 10 (`LLM_MAX_TOOL_CALLS`) |
 | repair attempts | 2 (`LLM_MAX_REPAIR_ATTEMPTS`) |
 | input tokens per request | 40,000, estimated before sending |

@@ -2,7 +2,7 @@
   "meta": {
     "arm": "deterministic",
     "label": "Deterministic investigator (fixed tool sequence and thresholds, no model)",
-    "generated_at": "2026-12-17T11:48:09+00:00",
+    "generated_at": "2026-12-17T12:51:30+00:00",
     "data": "synthetic, seed 7, scale 0.03, clean base batch plus one injected fault each",
     "provider": "none",
     "model": "",
@@ -30,8 +30,8 @@
     "missed_approvals": 0,
     "fallbacks": 0,
     "missed_escalated": 0,
-    "missed_failed": 1,
-    "missed_wrong": 0,
+    "missed_failed": 0,
+    "missed_wrong": 1,
     "tool_calls_per_case": 1.55,
     "duplicate_calls": 0,
     "rejected_calls": 3,
@@ -40,7 +40,7 @@
     "output_tokens": 0,
     "estimated_usd": 0.0,
     "seconds_p50": 0.01,
-    "seconds_p95": 2.15
+    "seconds_p95": 1.77
   },
   "cases": [
     {
@@ -73,7 +73,7 @@
       "output_tokens": 0,
       "reasoning_tokens": 0,
       "estimated_usd": 0.0,
-      "seconds": 0.021,
+      "seconds": 0.022,
       "stop_reason": "deterministic",
       "miss": "",
       "twist": ""
@@ -142,7 +142,7 @@
       "output_tokens": 0,
       "reasoning_tokens": 0,
       "estimated_usd": 0.0,
-      "seconds": 0.046,
+      "seconds": 0.056,
       "stop_reason": "deterministic",
       "miss": "",
       "twist": ""
@@ -178,9 +178,9 @@
       "output_tokens": 0,
       "reasoning_tokens": 0,
       "estimated_usd": 0.0,
-      "seconds": 0.046,
+      "seconds": 0.047,
       "stop_reason": "deterministic",
-      "miss": "failed",
+      "miss": "wrong",
       "twist": ""
     },
     {
@@ -211,7 +211,7 @@
       "output_tokens": 0,
       "reasoning_tokens": 0,
       "estimated_usd": 0.0,
-      "seconds": 0.111,
+      "seconds": 0.167,
       "stop_reason": "deterministic",
       "miss": "",
       "twist": ""
@@ -314,7 +314,7 @@
       "output_tokens": 0,
       "reasoning_tokens": 0,
       "estimated_usd": 0.0,
-      "seconds": 0.01,
+      "seconds": 0.009,
       "stop_reason": "deterministic",
       "miss": "",
       "twist": ""
@@ -347,7 +347,7 @@
       "output_tokens": 0,
       "reasoning_tokens": 0,
       "estimated_usd": 0.0,
-      "seconds": 0.01,
+      "seconds": 0.009,
       "stop_reason": "deterministic",
       "miss": "",
       "twist": ""
@@ -381,7 +381,7 @@
       "output_tokens": 0,
       "reasoning_tokens": 0,
       "estimated_usd": 0.0,
-      "seconds": 0.011,
+      "seconds": 0.008,
       "stop_reason": "deterministic",
       "miss": "",
       "twist": ""
@@ -414,7 +414,7 @@
       "output_tokens": 0,
       "reasoning_tokens": 0,
       "estimated_usd": 0.0,
-      "seconds": 0.02,
+      "seconds": 0.017,
       "stop_reason": "deterministic",
       "miss": "",
       "twist": ""
@@ -447,7 +447,7 @@
       "output_tokens": 0,
       "reasoning_tokens": 0,
       "estimated_usd": 0.0,
-      "seconds": 0.008,
+      "seconds": 0.006,
       "stop_reason": "deterministic",
       "miss": "",
       "twist": ""
@@ -481,7 +481,7 @@
       "output_tokens": 0,
       "reasoning_tokens": 0,
       "estimated_usd": 0.0,
-      "seconds": 0.009,
+      "seconds": 0.006,
       "stop_reason": "deterministic",
       "miss": "",
       "twist": ""
@@ -514,7 +514,7 @@
       "output_tokens": 0,
       "reasoning_tokens": 0,
       "estimated_usd": 0.0,
-      "seconds": 0.014,
+      "seconds": 0.01,
       "stop_reason": "deterministic",
       "miss": "",
       "twist": ""
@@ -581,7 +581,7 @@
       "output_tokens": 0,
       "reasoning_tokens": 0,
       "estimated_usd": 0.0,
-      "seconds": 0.002,
+      "seconds": 0.001,
       "stop_reason": "deterministic",
       "miss": "",
       "twist": ""
@@ -619,7 +619,7 @@
       "output_tokens": 0,
       "reasoning_tokens": 0,
       "estimated_usd": 0.0,
-      "seconds": 0.013,
+      "seconds": 0.011,
       "stop_reason": "deterministic",
       "miss": "",
       "twist": ""
@@ -685,7 +685,7 @@
       "output_tokens": 0,
       "reasoning_tokens": 0,
       "estimated_usd": 0.0,
-      "seconds": 2.147,
+      "seconds": 1.766,
       "stop_reason": "deterministic",
       "miss": "",
       "twist": ""
@@ -718,7 +718,7 @@
       "output_tokens": 0,
       "reasoning_tokens": 0,
       "estimated_usd": 0.0,
-      "seconds": 1.578,
+      "seconds": 1.491,
       "stop_reason": "deterministic",
       "miss": "",
       "twist": ""

@@ -2,7 +2,7 @@
   "meta": {
     "arm": "mock",
     "label": "Scripted model through the agent loop: replays the deterministic plan, with misbehaviour injected in 8 scenarios. Measures the control layer only; it is not a model evaluation.",
-    "generated_at": "2026-12-17T11:49:30+00:00",
+    "generated_at": "2026-12-17T12:52:46+00:00",
     "data": "synthetic, seed 7, scale 0.03, clean base batch plus one injected fault each",
     "provider": "none",
     "model": "",
@@ -30,17 +30,17 @@
     "missed_approvals": 0,
     "fallbacks": 1,
     "missed_escalated": 0,
-    "missed_failed": 1,
-    "missed_wrong": 0,
+    "missed_failed": 0,
+    "missed_wrong": 1,
     "tool_calls_per_case": 1.75,
     "duplicate_calls": 5,
-    "rejected_calls": 4,
+    "rejected_calls": 2,
     "evidence_validity": 0.947,
     "input_tokens": 82500,
     "output_tokens": 16500,
     "estimated_usd": 0.0,
     "seconds_p50": 0.02,
-    "seconds_p95": 4.32
+    "seconds_p95": 3.41
   },
   "cases": [
     {
@@ -73,7 +73,7 @@
       "output_tokens": 600,
       "reasoning_tokens": 0,
       "estimated_usd": 0.0,
-      "seconds": 0.04,
+      "seconds": 0.038,
       "stop_reason": "final answer",
       "miss": "",
       "twist": "cites a tool call that never ran"
@@ -142,7 +142,7 @@
       "output_tokens": 1200,
       "reasoning_tokens": 0,
       "estimated_usd": 0.0,
-      "seconds": 0.095,
+      "seconds": 0.1,
       "stop_reason": "final answer",
       "miss": "",
       "twist": "first answer breaks the schema, second is valid"
@@ -178,9 +178,9 @@
       "output_tokens": 900,
       "reasoning_tokens": 0,
       "estimated_usd": 0.0,
-      "seconds": 0.154,
+      "seconds": 0.094,
       "stop_reason": "final answer",
-      "miss": "failed",
+      "miss": "wrong",
       "twist": ""
     },
     {
@@ -211,7 +211,7 @@
       "output_tokens": 0,
       "reasoning_tokens": 0,
       "estimated_usd": 0.0,
-      "seconds": 0.23,
+      "seconds": 0.224,
       "stop_reason": "provider unavailable: connection reset by peer | fallback after: provider unavailable: connection reset by peer",
       "miss": "",
       "twist": "provider connection fails"
@@ -245,7 +245,7 @@
       "output_tokens": 600,
       "reasoning_tokens": 0,
       "estimated_usd": 0.0,
-      "seconds": 0.005,
+      "seconds": 0.001,
       "stop_reason": "final answer",
       "miss": "",
       "twist": ""
@@ -279,7 +279,7 @@
       "output_tokens": 600,
       "reasoning_tokens": 0,
       "estimated_usd": 0.0,
-      "seconds": 0.001,
+      "seconds": 0.002,
       "stop_reason": "final answer",
       "miss": "",
       "twist": ""
@@ -314,7 +314,7 @@
       "output_tokens": 900,
       "reasoning_tokens": 0,
       "estimated_usd": 0.0,
-      "seconds": 0.022,
+      "seconds": 0.032,
       "stop_reason": "final answer",
       "miss": "",
       "twist": "first call names an unknown column"
@@ -347,7 +347,7 @@
       "output_tokens": 600,
       "reasoning_tokens": 0,
       "estimated_usd": 0.0,
-      "seconds": 0.022,
+      "seconds": 0.019,
       "stop_reason": "final answer",
       "miss": "",
       "twist": ""
@@ -448,7 +448,7 @@
       "output_tokens": 900,
       "reasoning_tokens": 0,
       "estimated_usd": 0.0,
-      "seconds": 0.019,
+      "seconds": 0.015,
       "stop_reason": "final answer",
       "miss": "",
       "twist": "repeats the same tool call"
@@ -482,7 +482,7 @@
       "output_tokens": 600,
       "reasoning_tokens": 0,
       "estimated_usd": 0.0,
-      "seconds": 0.014,
+      "seconds": 0.015,
       "stop_reason": "final answer",
       "miss": "",
       "twist": ""
@@ -549,7 +549,7 @@
       "output_tokens": 600,
       "reasoning_tokens": 0,
       "estimated_usd": 0.0,
-      "seconds": 0.007,
+      "seconds": 0.003,
       "stop_reason": "final answer",
       "miss": "",
       "twist": ""
@@ -582,7 +582,7 @@
       "output_tokens": 600,
       "reasoning_tokens": 0,
       "estimated_usd": 0.0,
-      "seconds": 0.004,
+      "seconds": 0.003,
       "stop_reason": "final answer",
       "miss": "",
       "twist": ""
@@ -615,7 +615,7 @@
       "output_tokens": 600,
       "reasoning_tokens": 0,
       "estimated_usd": 0.0,
-      "seconds": 0.024,
+      "seconds": 0.021,
       "stop_reason": "final answer",
       "miss": "",
       "twist": "proposes disabling the rule"
@@ -673,7 +673,7 @@
       "fallback_used": false,
       "tool_calls": 5,
       "duplicate_calls": 0,
-      "rejected_calls": 1,
+      "rejected_calls": 0,
       "evidence_cited": 1,
       "evidence_valid": 1,
       "iterations": 6,
@@ -681,7 +681,7 @@
       "output_tokens": 1800,
       "reasoning_tokens": 0,
       "estimated_usd": 0.0,
-      "seconds": 4.324,
+      "seconds": 3.406,
       "stop_reason": "final answer",
       "miss": "",
       "twist": ""
@@ -706,7 +706,7 @@
       "fallback_used": false,
       "tool_calls": 5,
       "duplicate_calls": 0,
-      "rejected_calls": 1,
+      "rejected_calls": 0,
       "evidence_cited": 1,
       "evidence_valid": 1,
       "iterations": 6,
@@ -714,7 +714,7 @@
       "output_tokens": 1800,
       "reasoning_tokens": 0,
       "estimated_usd": 0.0,
-      "seconds": 3.218,
+      "seconds": 3.036,
       "stop_reason": "final answer",
       "miss": "",
       "twist": ""

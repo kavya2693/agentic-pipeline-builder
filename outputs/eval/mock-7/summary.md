@@ -2,7 +2,7 @@
 
 _Scripted model through the agent loop: replays the deterministic plan, with misbehaviour injected in 8 scenarios. Measures the control layer only; it is not a model evaluation._
 
-Generated 2026-12-17T11:49:30+00:00. synthetic, seed 7, scale 0.03, clean base batch plus one injected fault each.
+Generated 2026-12-17T12:52:46+00:00. synthetic, seed 7, scale 0.03, clean base batch plus one injected fault each.
 
 | metric | value |
 |---|---|
@@ -15,17 +15,17 @@ Generated 2026-12-17T11:49:30+00:00. synthetic, seed 7, scale 0.03, clean base b
 | missed_approvals | 0 |
 | fallbacks | 1 |
 | missed_escalated | 0 |
-| missed_failed | 1 |
-| missed_wrong | 0 |
+| missed_failed | 0 |
+| missed_wrong | 1 |
 | tool_calls_per_case | 1.75 |
 | duplicate_calls | 5 |
-| rejected_calls | 4 |
+| rejected_calls | 2 |
 | evidence_validity | 0.947 |
 | input_tokens | 82500 |
 | output_tokens | 16500 |
 | estimated_usd | 0.0 |
 | seconds_p50 | 0.02 |
-| seconds_p95 | 4.32 |
+| seconds_p95 | 3.41 |
 
 | scenario | family | outcome | expected | cause | action | ok | calls | usd |
 |---|---|---|---|---|---|---|---|---|

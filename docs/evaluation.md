@@ -81,13 +81,27 @@ redacted aggregates of the synthetic batch with `store=False`.
 |---|---|---|---|---|---|---|---|---|
 | deterministic | 20/20 | 0.947 | 1.0 | 0 | 0 | 0 | 0.875 | $0 |
 | mock | 20/20 | 0.917 | 1.0 | 0 | 0 | 1 | 0.947 | $0 |
-| real, gpt-6.1-terra | 10/20 | 0.579 | 0.556 | 0 | 4 | 0 | 0.98 | $0.24 |
+| real, gpt-6.1-terra, before (`real-7`) | 10/20 | 0.579 | 0.556 | 0 | 4 | 0 | 0.98 | $0.24 |
+| real, gpt-6.1-terra, after (`real-7-after`) | 18/20 | 0.684 | 0.889 | 0 | 0 | 0 | 0.902 | $0.31 |
 
-The real model's misses were all cautious: `INSUFFICIENT_EVIDENCE` or advice where an
-approval or a resolution was expected. In both repair scenarios it named the fault correctly
-and staged the right patch, then ran out of turns before the isolated build, which approval
-requires; with
-parallel tool calls off, `LLM_MAX_ITERATIONS=6` leaves five tool calls.
+Each case that misses is labelled by how it missed (`miss` in `results.json`):
+
+| Label | Meaning | before | after |
+|---|---|---|---|
+| escalated | the agent chose to leave the decision to a person, with valid evidence, within its limits, without naming a wrong cause | 6 | 1 |
+| failed | fallback, an answer forced at a limit, no valid evidence, or a recommendation code rejected | 3 | 2 |
+| wrong | committed to a wrong outcome, cause or action | 3 | 3 |
+
+The "before" labels were assigned afterwards from that run's saved records, treating any
+answer given on the sixth turn as forced.
+
+Between the two runs: evaluation scenarios gained the clean base batch's profile as the
+previous batch (as a second `investigate` run would have), the mapping tool reports quantile
+ratios, the shared rules define each status, and the repair agent gets 10 turns. The
+deterministic and mock arms were re-run with the same changes and did not move. In the
+"after" run, successful compile and isolated-test calls were recorded as failed because
+their result carries an empty `error` field; this lowered evidence validity and is fixed.
+The "after" run used the seed whose failures guided the changes, so it is likely optimistic.
 
 ## Limits of this evaluation
 
