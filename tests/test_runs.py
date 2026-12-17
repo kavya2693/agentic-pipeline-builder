@@ -61,3 +61,12 @@ def test_contract_versions_rollback_and_tamper_check(drop: Path, tmp_path: Path)
         contracts.rollback(store)
     (v2.path / "rules.yml").write_text("rules: []\n")
     assert contracts.verify(store) == ["v0002"]
+
+
+def test_a_second_run_in_the_same_process_rebuilds_the_warehouse_on_disk(drop: Path, tmp_path: Path) -> None:
+    # dbt-duckdb keeps the warehouse open between in-process invocations; landing must not
+    # delete the file out from under it, or the rebuild goes to an unlinked file.
+    run(RunConfig(raw=drop / "raw", out=tmp_path, as_of=AS_OF, force=True))
+    second = run(RunConfig(raw=drop / "raw", out=tmp_path, as_of=AS_OF, force=True))
+    assert final_state(second) == "DONE" and second.warehouse.exists()
+    assert warehouse_run_id(second.warehouse) == second.run_id

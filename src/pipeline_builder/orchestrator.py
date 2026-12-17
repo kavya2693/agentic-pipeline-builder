@@ -182,9 +182,26 @@ def _stamp(ctx: RunContext) -> dict[str, Any]:
     }
 
 
+def _reset(con: duckdb.DuckDBPyConnection) -> None:
+    """Empty the warehouse in place. Deleting the file is not safe: a database still open in this
+    process (dbt-duckdb keeps one between invocations) goes on writing to the deleted file."""
+    schemas = con.execute(
+        "select schema_name from information_schema.schemata where catalog_name = current_database() "
+        "and schema_name not in ('main', 'information_schema', 'pg_catalog')"
+    ).fetchall()
+    for (schema,) in schemas:
+        con.execute(f'drop schema if exists "{schema}" cascade')
+    objects = con.execute(
+        "select table_name, table_type from information_schema.tables "
+        "where table_catalog = current_database() and table_schema = 'main'"
+    ).fetchall()
+    for name, kind in objects:
+        con.execute(f'drop {"view" if kind == "VIEW" else "table"} if exists main."{name}" cascade')
+
+
 def land_state(ctx: RunContext) -> str:
-    ctx.warehouse.unlink(missing_ok=True)
     with duckdb.connect(str(ctx.warehouse)) as con:
+        _reset(con)
         for t, df in ctx.frames.items():
             land_frame(con, t, df)
         con.execute("create schema if not exists meta")
