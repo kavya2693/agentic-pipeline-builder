@@ -12,7 +12,7 @@ from typing import Any
 import duckdb
 import pandas as pd
 
-from pipeline_builder import contracts, evaluate, validation
+from pipeline_builder import agent_cli, contracts, evaluate, validation
 from pipeline_builder.builder import PARENT_POLICIES
 from pipeline_builder.describe import ollama_client
 from pipeline_builder.discovery import _singular
@@ -326,6 +326,7 @@ def main(argv: list[str] | None = None) -> None:
         help="contract store or folder with a reviewed catalog.yml and rules.yml to enforce",
     )
     _add_contract(sub)
+    agent_cli.add_commands(sub)
     args = ap.parse_args(argv)
     pd.set_option("display.width", 140)
     sys.exit(args.func(args))

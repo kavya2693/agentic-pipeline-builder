@@ -39,7 +39,9 @@ class DbtResult:
         return not self.ok and any(m in text for m in TRANSIENT_MARKERS)
 
 
-def run_dbt(project: Path, warehouse: Path, batch_date: date, command: str = "build") -> DbtResult:
+def run_dbt(
+    project: Path, warehouse: Path, batch_date: date, command: str = "build", select: str | None = None
+) -> DbtResult:
     from dbt.cli.main import dbtRunner  # imported late: dbt is slow to import and not needed elsewhere
 
     # dbt resolves --target-path against the project directory, so every path is made absolute.
@@ -64,6 +66,8 @@ def run_dbt(project: Path, warehouse: Path, batch_date: date, command: str = "bu
         json.dumps({"batch_date": batch_date.isoformat()}),
         "--quiet",
     ]
+    if select:
+        args += ["--select", select]
     res = dbtRunner().invoke(args)
     out = read_results(results, bool(res.success), not_before=started)
     if res.exception is not None:
