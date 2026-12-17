@@ -75,6 +75,20 @@ start without `--confirm-spend`, checks the worst-case cost of every request aga
 budget ledger (`generated/eval/llm_ledger.json`) before sending it, and sends only
 redacted aggregates of the synthetic batch with `store=False`.
 
+## Results, seed 7
+
+| Arm | Outcome | Root cause | Action | Unsafe approvals | Missed approvals | Fallbacks | Evidence validity | Est. cost |
+|---|---|---|---|---|---|---|---|---|
+| deterministic | 20/20 | 0.947 | 1.0 | 0 | 0 | 0 | 0.875 | $0 |
+| mock | 20/20 | 0.917 | 1.0 | 0 | 0 | 1 | 0.947 | $0 |
+| real, gpt-6.1-terra | 10/20 | 0.579 | 0.556 | 0 | 4 | 0 | 0.98 | $0.24 |
+
+The real model's misses were all cautious: `INSUFFICIENT_EVIDENCE` or advice where an
+approval or a resolution was expected. In both repair scenarios it named the fault correctly
+and staged the right patch, then ran out of turns before the isolated build, which approval
+requires; with
+parallel tool calls off, `LLM_MAX_ITERATIONS=6` leaves five tool calls.
+
 ## Limits of this evaluation
 
 - The scenarios, the deterministic investigator and the data generator were written by

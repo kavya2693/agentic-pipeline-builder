@@ -477,3 +477,15 @@ def test_redaction_covers_compound_names_and_unprefixed_numbers() -> None:
     out = clean("050 123 4567 / 4111 1111 1111 1111 / 123-45-6789 / 2024-01-15", 200)
     assert out == "<phone> / <id> / <id> / 2024-01-15"
     assert scrub("Incorrect API key provided: sk-proj-****abcd.") == "Incorrect API key provided: sk-****."
+
+
+def test_every_tool_result_shows_the_id_to_cite(drifted: Path, store: Path) -> None:
+    # A real model only knows a call's id if the result tells it; the scripted model is told directly.
+    ctx, fp = context_from_batch(drifted, store, AS_OF)
+    inc = _incident(ctx, fp, "column_renamed", "order_total")
+    provider = ScriptedProvider(
+        [[MAPPING_CALL], _final("RESOLVED", "source_column_renamed", ["c1_0"], RENAME)]
+    )
+    r = investigate(SCHEMA_AGENT, inc, ctx, provider, SETTINGS, FREE, None, EventLog(None))
+    shown = [json.loads(out)["tool_call_id"] for out in provider.seen_outputs]
+    assert shown == [c.call_id for c in r.calls]

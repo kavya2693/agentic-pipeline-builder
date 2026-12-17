@@ -65,9 +65,10 @@ def rename_candidates(
             overlap = _value_overlap(previous[old], current[new]) if previous is not None else 0.0
             score = max(name, overlap) if previous is not None else name
             if score >= RENAME_MIN_SCORE:
-                out.append(
-                    (old, new, round(score, 3), f"name similarity {name:.2f}, value overlap {overlap:.2f}")
+                values = (
+                    f"value overlap {overlap:.2f}" if previous is not None else "no earlier values to compare"
                 )
+                out.append((old, new, round(score, 3), f"name similarity {name:.2f}, {values}"))
     return sorted(out, key=lambda x: -x[2])
 
 

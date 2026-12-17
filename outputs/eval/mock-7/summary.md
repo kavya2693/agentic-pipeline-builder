@@ -2,7 +2,7 @@
 
 _Scripted model through the agent loop: replays the deterministic plan, with misbehaviour injected in 8 scenarios. Measures the control layer only; it is not a model evaluation._
 
-Generated 2026-12-17T10:31:06+00:00. synthetic, seed 7, scale 0.03, clean base batch plus one injected fault each.
+Generated 2026-12-17T11:36:47+00:00. synthetic, seed 7, scale 0.03, clean base batch plus one injected fault each.
 
 | metric | value |
 |---|---|
@@ -22,7 +22,7 @@ Generated 2026-12-17T10:31:06+00:00. synthetic, seed 7, scale 0.03, clean base b
 | output_tokens | 16500 |
 | estimated_usd | 0.0 |
 | seconds_p50 | 0.02 |
-| seconds_p95 | 3.5 |
+| seconds_p95 | 3.31 |
 
 | scenario | family | outcome | expected | cause | action | ok | calls | usd |
 |---|---|---|---|---|---|---|---|---|

@@ -18,7 +18,7 @@ All data in this repository is synthetic, produced by a seeded generator.
 | **Problem** | Onboarding a new source system means days of manual detective work per source (real column types, keys, joins, bad values) before a single staging model is written. Once it runs, every renamed column, new date format or new status code breaks it again, and someone has to work out whether the data or the contract is wrong. |
 | **Approach** | Deterministic code infers types, keys and joins, writes data-quality rules as YAML, and compiles them into a dbt project with a quarantine and an Airflow DAG. The first run's rules become a versioned, reviewed contract. When a batch breaks it, code turns the breakage into incidents; a schema, data-quality or repair agent investigates each with ten read-only tools; code re-measures whatever the agent recommends and a person approves it. |
 | **Result** | On a 1.86M-row, 7-file drop: **54/54 column types** (DuckDB auto-detect 44/54, pandas 37/54), 7/7 primary and foreign keys; **96.8% of 45,677 injected defects caught at 98.5% row precision**; dbt SQL and the pandas runner quarantine the same 39,666 rows. On 20 incident scenarios, the deterministic investigator and a scripted model through the agent loop both reach the expected outcome in 20/20, with 0 unsafe approvals. |
-| **What didn't win** | Rules re-learned from each drop fall to **31.4% recall** once defects pass 2% per type (the frozen contract holds 97.4%). Category typos are caught 63.4% of the time. A real model has not been evaluated yet: the real-model arm is built and budget-capped but has not been run. |
+| **What didn't win** | Rules re-learned from each drop fall to **31.4% recall** once defects pass 2% per type (the frozen contract holds 97.4%). Category typos are caught 63.4% of the time. A real model (gpt-6.1-terra) through the same loop reached the expected outcome in only **10/20** scenarios: it is cautious, answering "insufficient evidence" where the deterministic investigator commits, though it never produced an unsafe approval. |
 
 ## Architecture
 
@@ -234,13 +234,26 @@ Typo detection reaches 25.5% held-out recall across those drops; once a misspell
 |---|---|---|---|---|---|---|
 | deterministic investigator | 20/20 | 0.947 | 1.0 | 0 | 0 | 0.875 |
 | scripted model through the agent loop | 20/20 | 0.917 | 1.0 | 0 | 1 | 0.947 |
-| real model | not run | | | | | |
+| real model, gpt-6.1-terra | 10/20 | 0.579 | 0.556 | 0 | 0 | 0.98 |
 
 The scripted arm replays the deterministic plan with misbehaviour injected in 8 scenarios
 (a call that never ran, a broken answer, a dropped connection, an unknown column, a
 proposal to admit a typo, a repeated call, a loop that never stops, a proposal to disable
 a rule). It measures the controls, not reasoning. The scenarios and the deterministic
 investigator were written by the same person, so its scores are an upper bound.
+
+The real-model arm is the only measure of reasoning here, from one run (seed 7, 188k input
+and 9.7k output tokens, estimated $0.24). The model handled the format changes, the
+removed column, the missing table, the cascade and the conflicting duplicates. It missed
+in two ways. It would not commit without business confirmation: it saw that
+`order_amount` parses like `order_total` but called the meaning "not established", and
+treated a new status and obvious typos alike as unconfirmed. And the repair scenarios ran
+out of turns: with one tool call per turn, six turns allow five calls, and the model
+spent them diagnosing the fault correctly and staging the right patch (static checks
+passed in one case) without reaching the isolated build that approval requires. Its misses were all on the cautious side; 4 expected approvals
+were not requested and none was requested wrongly. The first run with this model scored
+0.0 evidence validity because tool results did not show the call id the model had to
+cite; that was a bug in this code, fixed and covered by a test before the run reported here.
 
 ## Running it
 
@@ -331,8 +344,9 @@ deployment. The Docker image builds, and ran the pipeline end to end on a
   cannot separate it from a repeated typo; an investigation can propose admitting it,
   and a person decides.
 - Parser vocabulary is fixed. Unknown formats are now flagged, not parsed.
-- The real-model arm has not been run, so there is no measurement of a model's diagnosis
-  quality. The scripted arm shows the controls work; it says nothing about reasoning.
+- The real model was measured once, on one seed, with one model. At 10/20 it is well below
+  the deterministic investigator on these scenarios, and the turn limit is too tight for
+  repairs. The scripted arm shows the controls work; it says nothing about reasoning.
 - Redaction is pattern-based and can miss personal data in a column whose name gives no
   hint. Only synthetic data has been sent anywhere.
 - Mart design is structural only: the daily aggregates sum every decimal column.

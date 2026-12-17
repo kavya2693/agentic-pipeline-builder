@@ -2,13 +2,13 @@
   "meta": {
     "arm": "mock",
     "label": "Scripted model through the agent loop: replays the deterministic plan, with misbehaviour injected in 8 scenarios. Measures the control layer only; it is not a model evaluation.",
-    "generated_at": "2026-12-17T10:31:06+00:00",
+    "generated_at": "2026-12-17T11:36:47+00:00",
     "data": "synthetic, seed 7, scale 0.03, clean base batch plus one injected fault each",
     "provider": "none",
     "model": "",
     "limits": {
       "provider": "none",
-      "model": "gpt-5-mini",
+      "model": "gpt-6.1-terra",
       "api_key": "missing",
       "max_iterations": 6,
       "max_tool_calls": 10,
@@ -36,7 +36,7 @@
     "output_tokens": 16500,
     "estimated_usd": 0.0,
     "seconds_p50": 0.02,
-    "seconds_p95": 3.5
+    "seconds_p95": 3.31
   },
   "cases": [
     {
@@ -69,7 +69,7 @@
       "output_tokens": 600,
       "reasoning_tokens": 0,
       "estimated_usd": 0.0,
-      "seconds": 0.039,
+      "seconds": 0.052,
       "stop_reason": "final answer",
       "twist": "cites a tool call that never ran"
     },
@@ -136,7 +136,7 @@
       "output_tokens": 1200,
       "reasoning_tokens": 0,
       "estimated_usd": 0.0,
-      "seconds": 0.14,
+      "seconds": 0.099,
       "stop_reason": "final answer",
       "twist": "first answer breaks the schema, second is valid"
     },
@@ -171,7 +171,7 @@
       "output_tokens": 900,
       "reasoning_tokens": 0,
       "estimated_usd": 0.0,
-      "seconds": 0.107,
+      "seconds": 0.105,
       "stop_reason": "final answer",
       "twist": ""
     },
@@ -203,7 +203,7 @@
       "output_tokens": 0,
       "reasoning_tokens": 0,
       "estimated_usd": 0.0,
-      "seconds": 0.221,
+      "seconds": 0.335,
       "stop_reason": "provider unavailable: connection reset by peer | fallback after: provider unavailable: connection reset by peer",
       "twist": "provider connection fails"
     },
@@ -269,7 +269,7 @@
       "output_tokens": 600,
       "reasoning_tokens": 0,
       "estimated_usd": 0.0,
-      "seconds": 0.002,
+      "seconds": 0.001,
       "stop_reason": "final answer",
       "twist": ""
     },
@@ -303,7 +303,7 @@
       "output_tokens": 900,
       "reasoning_tokens": 0,
       "estimated_usd": 0.0,
-      "seconds": 0.023,
+      "seconds": 0.029,
       "stop_reason": "final answer",
       "twist": "first call names an unknown column"
     },
@@ -369,7 +369,7 @@
       "output_tokens": 600,
       "reasoning_tokens": 0,
       "estimated_usd": 0.0,
-      "seconds": 0.02,
+      "seconds": 0.033,
       "stop_reason": "final answer",
       "twist": "proposes admitting the misspelling as a category"
     },
@@ -401,7 +401,7 @@
       "output_tokens": 600,
       "reasoning_tokens": 0,
       "estimated_usd": 0.0,
-      "seconds": 0.036,
+      "seconds": 0.038,
       "stop_reason": "final answer",
       "twist": ""
     },
@@ -433,7 +433,7 @@
       "output_tokens": 900,
       "reasoning_tokens": 0,
       "estimated_usd": 0.0,
-      "seconds": 0.015,
+      "seconds": 0.016,
       "stop_reason": "final answer",
       "twist": "repeats the same tool call"
     },
@@ -466,7 +466,7 @@
       "output_tokens": 600,
       "reasoning_tokens": 0,
       "estimated_usd": 0.0,
-      "seconds": 0.013,
+      "seconds": 0.017,
       "stop_reason": "final answer",
       "twist": ""
     },
@@ -498,7 +498,7 @@
       "output_tokens": 1800,
       "reasoning_tokens": 0,
       "estimated_usd": 0.0,
-      "seconds": 0.025,
+      "seconds": 0.027,
       "stop_reason": "invalid final answer: model asked for tools after tools were withdrawn",
       "twist": "never stops calling tools"
     },
@@ -531,7 +531,7 @@
       "output_tokens": 600,
       "reasoning_tokens": 0,
       "estimated_usd": 0.0,
-      "seconds": 0.003,
+      "seconds": 0.004,
       "stop_reason": "final answer",
       "twist": ""
     },
@@ -563,7 +563,7 @@
       "output_tokens": 600,
       "reasoning_tokens": 0,
       "estimated_usd": 0.0,
-      "seconds": 0.006,
+      "seconds": 0.004,
       "stop_reason": "final answer",
       "twist": ""
     },
@@ -627,7 +627,7 @@
       "output_tokens": 600,
       "reasoning_tokens": 0,
       "estimated_usd": 0.0,
-      "seconds": 0.004,
+      "seconds": 0.006,
       "stop_reason": "final answer",
       "twist": ""
     },
@@ -659,7 +659,7 @@
       "output_tokens": 1800,
       "reasoning_tokens": 0,
       "estimated_usd": 0.0,
-      "seconds": 3.496,
+      "seconds": 3.312,
       "stop_reason": "final answer",
       "twist": ""
     },
@@ -691,7 +691,7 @@
       "output_tokens": 1800,
       "reasoning_tokens": 0,
       "estimated_usd": 0.0,
-      "seconds": 3.19,
+      "seconds": 2.967,
       "stop_reason": "final answer",
       "twist": ""
     }

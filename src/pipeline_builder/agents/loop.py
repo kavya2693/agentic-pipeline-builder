@@ -308,7 +308,8 @@ def investigate(
                         if ok:
                             seen[sig] = call.call_id
                 result.calls.append(rec)
-                outputs.append((call, bounded(out)))
+                # The id comes first so the model can cite it, and survives truncation.
+                outputs.append((call, bounded({"tool_call_id": call.call_id, **out})))
                 events.emit(
                     **base,
                     event="tool_call",
