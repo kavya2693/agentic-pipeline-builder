@@ -28,7 +28,7 @@ jobs:
       - name: types
         run: uv run mypy
 
-      # No model server: the description model is stubbed in tests, and every type, key,
+      # No model server or API key: model calls are scripted in tests, and every type, key,
       # rule and SQL statement is produced by deterministic code.
       - name: tests
         run: uv run pytest -q
@@ -38,3 +38,8 @@ jobs:
 
       - name: stress runs
         run: make stress
+
+      # 20 incident scenarios through the deterministic investigator and a scripted model.
+      # No API key is configured in CI, and the real-model arm refuses to run without one.
+      - name: agent evaluation
+        run: make eval
