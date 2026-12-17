@@ -19,3 +19,14 @@ is how the local state machine would move to Step Functions, Lambda and SQS.
 What changes when moving: the SQL dialect (DuckDB's `try_strptime` and `regexp_full_match`
 become `try(date_parse(...))` and `regexp_like` on Athena), and the warehouse adapter in
 `profiles.yml`. The discovery and validation code is plain pandas and moves unchanged.
+
+The incident layer maps the same way. Nothing here is deployed either.
+
+| Local | AWS | Notes |
+|---|---|---|
+| `investigate` after a run | a Step Functions branch on `FAILED` or `HALTED`, one Lambda per incident | the loop limits stay in code; the state machine adds a per-execution timeout |
+| approval request in `approvals.db` | DynamoDB item plus a `.waitForTaskToken` task | `apply` becomes the task that resumes the execution; the stale and revalidation checks run inside it |
+| contract store `contracts/vNNNN` + `CURRENT` | versioned S3 prefix, with `CURRENT` as a small pointer object | rollback moves the pointer, as locally |
+| `events.jsonl` | CloudWatch Logs with the same fields | token and cost fields become metrics with a budget alarm |
+| `llm_ledger.json` | DynamoDB counter checked before each request | the budget check has to be atomic once investigations run in parallel |
+| repair workspace | an isolated ECS task with its own copy of the dbt project | never the production warehouse |
