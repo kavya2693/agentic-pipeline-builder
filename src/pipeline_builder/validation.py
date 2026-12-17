@@ -15,6 +15,7 @@ from datetime import date
 from pathlib import Path
 from typing import Any
 
+import numpy as np
 import pandas as pd
 import yaml
 
@@ -31,6 +32,14 @@ ENUM_MIN_COVERAGE = 0.99
 NON_NEGATIVE_SHARE = 0.99
 # Upper outlier bound, as a multiple of the 99th percentile. Warn only: large is not wrong.
 OUTLIER_FACTOR = 10.0
+# When a referencing column (a product, a store) explains most of a number's spread, compare
+# each value with its own group's median instead: a 100x price on a cheap item is far below the
+# global p99, but far above what that item normally costs. Ratio chosen on development drops in
+# scripts/compare_detectors.py and checked on held-out seeds and defect rates there.
+GROUP_MAX_RATIO = 5.0
+GROUP_MIN_ROWS = 5
+GROUP_MIN_COVERAGE = 0.8
+GROUP_MAX_SPREAD = 0.5
 EARLIEST_DATE = date(1990, 1, 1)
 # A window's upper bound is resolved per batch, not frozen at the day the rule was written;
 # otherwise tomorrow's valid batch fails a contract frozen today. An explicit `max_value` is
@@ -146,8 +155,35 @@ def _looks_like_typo(value: str, share: pd.Series) -> bool:
     return False
 
 
+def group_for(df: pd.DataFrame, nums: pd.Series, candidates: list[str]) -> tuple[str, float] | None:
+    """The candidate column whose groups explain most of `nums`' spread in log space, if any does.
+
+    Requires most rows to sit in groups big enough to have a median, counted per row so that a
+    few hundred single-row orphan keys cannot hide that.
+    """
+    positive = nums.astype(float)
+    logs = pd.Series(np.log(positive.where(positive > 0)), index=nums.index)
+    overall = float((logs - logs.median()).abs().median())
+    best: tuple[str, float] | None = None
+    for g in candidates:
+        size = df[g].groupby(df[g]).transform("size")
+        if (size >= GROUP_MIN_ROWS).mean() < GROUP_MIN_COVERAGE or overall <= 0:
+            continue
+        within = float((logs - logs.groupby(df[g]).transform("median")).abs().median())
+        spread = within / overall
+        if spread < GROUP_MAX_SPREAD and (best is None or spread < best[1]):
+            best = (g, round(spread, 4))
+    return best
+
+
 def _rules_for_column(
-    table: str, col: ColumnSchema, values: pd.Series, in_pk: bool, typo_check: bool = True
+    table: str,
+    col: ColumnSchema,
+    values: pd.Series,
+    in_pk: bool,
+    typo_check: bool = True,
+    df: pd.DataFrame | None = None,
+    group_candidates: list[str] | None = None,
 ) -> list[Rule]:
     rules: list[Rule] = []
     rid = f"{table}__{col.name}"
@@ -196,8 +232,24 @@ def _rules_for_column(
                     evidence=f"{(nums >= 0).mean():.2%} of values >= 0",
                 )
             )
+        all_nums = pd.to_numeric(
+            parsed.reindex(values.index).where(ok.reindex(values.index, fill_value=False))
+        )
+        group = group_for(df, all_nums, group_candidates or []) if df is not None else None
         q99 = float(nums.quantile(0.99))
-        if q99 > 0:
+        if group is not None:
+            rules.append(
+                Rule(
+                    f"{rid}__group_outlier",
+                    table,
+                    "expect_column_values_to_be_within_ratio_of_group_median",
+                    [col.name],
+                    {"group_by": group[0], "max_ratio": GROUP_MAX_RATIO, "min_group_rows": GROUP_MIN_ROWS},
+                    severity="warn",
+                    evidence=f"spread within {group[0]} is {group[1]:.0%} of the overall spread (log scale)",
+                )
+            )
+        elif q99 > 0:
             ceiling = round(q99 * OUTLIER_FACTOR, 4)
             rules.append(
                 Rule(
@@ -277,6 +329,7 @@ def build_rules(catalog: Catalog, frames: dict[str, pd.DataFrame], typo_check: b
     rules: list[Rule] = []
     for t, schema in catalog.tables.items():
         df = frames[t]
+        groups = [f.column for f in catalog.parents_of(t)]
         if schema.primary_key:
             exp = (
                 "expect_column_values_to_be_unique"
@@ -287,7 +340,8 @@ def build_rules(catalog: Catalog, frames: dict[str, pd.DataFrame], typo_check: b
                 Rule(f"{t}__pk__unique", t, exp, list(schema.primary_key), evidence="inferred primary key")
             )
         for col in schema.columns:
-            rules.extend(_rules_for_column(t, col, df[col.name], col.name in schema.primary_key, typo_check))
+            in_pk = col.name in schema.primary_key
+            rules.extend(_rules_for_column(t, col, df[col.name], in_pk, typo_check, df, groups))
     for fk in catalog.foreign_keys:
         rules.append(
             Rule(
@@ -356,6 +410,14 @@ def _evaluate(
             low = v < lo if lo is not None else False
             high = v > hi if hi is not None else False
         return ok & (pd.Series(low, index=df.index) | pd.Series(high, index=df.index)).fillna(False)
+    if exp == "expect_column_values_to_be_within_ratio_of_group_median":
+        kw = rule.kwargs
+        nums = pd.to_numeric(parsed.where(ok)).astype(float)
+        g = df[kw["group_by"]]
+        med = nums.groupby(g).transform("median")
+        n = nums.groupby(g).transform("count")
+        hit = g.notna() & (n >= kw["min_group_rows"]) & (med > 0) & (nums > kw["max_ratio"] * med)
+        return ok & hit.fillna(False)
     if exp == "expect_column_values_to_exist_in":
         parent = catalog.tables[rule.kwargs["ref_table"]]
         ref = rule.kwargs["ref_column"]

@@ -119,6 +119,13 @@ def checked_model(schema: TableSchema, rules: list[Rule], catalog: Catalog) -> s
         )
     lines.append(",\n".join(typed))
     lines.append("    from cleaned\n),\n")
+    group_rules = [
+        r for r in t_rules if r.expectation == "expect_column_values_to_be_within_ratio_of_group_median"
+    ]
+    if group_rules:
+        windows = [w for r in group_rules for w in sql.group_window(r)]
+        lines.append("grouped as (\n    select\n        *,\n" + ",\n".join(f"        {w}" for w in windows))
+        lines.append("    from typed\n),\n")
 
     refs = [r for r in t_rules if r.expectation == "expect_column_values_to_exist_in"]
     aliases: dict[str, str] = {}
@@ -143,13 +150,14 @@ def checked_model(schema: TableSchema, rules: list[Rule], catalog: Catalog) -> s
             return "[]::varchar[]"
         return "list_filter([\n" + ",\n".join(items) + "\n        ], x -> x is not null)"
 
-    lines.append("flagged as (\n    select\n        typed.*,")
+    base = "grouped" if group_rules else "typed"
+    lines.append(f"flagged as (\n    select\n        {base}.*,")
     lines.append(f"        {rule_list('block')} as failed_rules,")
     lines.append(f"        {rule_list('warn')} as warned_rules")
-    lines.append("    from typed")
+    lines.append(f"    from {base}")
     for r in refs:
         a = aliases[r.id]
-        lines.append(f"    left join {a} on {a}.k = typed.{r.column}")
+        lines.append(f"    left join {a} on {a}.k = {base}.{r.column}")
     lines.append(")\n\nselect * from flagged")
     return "\n".join(lines) + "\n"
 

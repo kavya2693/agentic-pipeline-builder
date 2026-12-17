@@ -58,6 +58,21 @@ def output_expr(col: ColumnSchema, categorical: bool) -> str:
     return parse_expr(col)
 
 
+def group_cols(column: str) -> tuple[str, str]:
+    return f"{column}__group_median", f"{column}__group_rows"
+
+
+def group_window(rule: Rule) -> list[str]:
+    """Window columns a group-median rule reads; rows with no group key form no group."""
+    c, g = rule.column, text_col(rule.kwargs["group_by"])
+    med, n = group_cols(c)
+    over = f"over (partition by {g})"
+    return [
+        f"case when {g} is not null then quantile_cont({c}, 0.5) {over} end as {med}",
+        f"case when {g} is not null then count({c}) {over} else 0 end as {n}",
+    ]
+
+
 def violation_expr(rule: Rule, parent_alias: str | None = None) -> str:
     """SQL boolean that is true when the row violates the rule (null-safe: never null)."""
     exp, kw = rule.expectation, rule.kwargs
@@ -93,6 +108,12 @@ def violation_expr(rule: Rule, parent_alias: str | None = None) -> str:
             else:
                 parts.append(f"{c} > {kw['max_value']}")
         return f"coalesce({' or '.join(parts)}, false)"
+    if exp == "expect_column_values_to_be_within_ratio_of_group_median":
+        med, n = group_cols(c)
+        return (
+            f"coalesce({c} > {kw['max_ratio']} * {med} and {n} >= {kw['min_group_rows']} "
+            f"and {med} > 0, false)"
+        )
     if exp == "expect_column_values_to_exist_in":
         return f"({c} is not null and {parent_alias}.k is null)"
     raise ValueError(f"no SQL for {exp}")

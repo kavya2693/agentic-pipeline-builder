@@ -34,6 +34,7 @@ def sql_vs_pandas(ctx: RunContext) -> dict[str, Any]:
     assert ctx.catalog is not None and ctx.flags is not None
     _check_warehouse(ctx)
     blocked = ctx.flags[ctx.flags["severity"] == "block"]
+    warned = ctx.flags[ctx.flags["severity"] == "warn"]
     out: dict[str, Any] = {}
     with duckdb.connect(str(ctx.warehouse.resolve())) as con:
         for t in ctx.catalog.tables:
@@ -41,12 +42,21 @@ def sql_vs_pandas(ctx: RunContext) -> dict[str, Any]:
                 int(r[0]) for r in con.execute(f"select _row_id from main.stg_{t}__rejected").fetchall()
             }
             pd_rows = set(blocked.loc[blocked["table"] == t, "row"].astype(int))
+            sql_warn = {
+                int(r[0])
+                for r in con.execute(
+                    f"select _row_id from main.stg_{t}__checked where len(warned_rules) > 0"
+                ).fetchall()
+            }
+            pd_warn = set(warned.loc[warned["table"] == t, "row"].astype(int))
             out[t] = {
                 "sql": len(sql_rows),
                 "pandas": len(pd_rows),
                 "both": len(sql_rows & pd_rows),
                 "only_sql": len(sql_rows - pd_rows),
                 "only_pandas": len(pd_rows - sql_rows),
+                "warn_only_sql": len(sql_warn - pd_warn),
+                "warn_only_pandas": len(pd_warn - sql_warn),
             }
     return out
 

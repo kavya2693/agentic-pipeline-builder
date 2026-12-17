@@ -40,6 +40,14 @@ def test_run_reaches_done_and_dbt_passes(built: RunContext) -> None:
 def test_dbt_quarantine_matches_pandas_rule_runner_row_for_row(built: RunContext) -> None:
     for table, counts in sql_vs_pandas(built).items():
         assert counts["only_sql"] == 0 and counts["only_pandas"] == 0, (table, counts)
+        assert counts["warn_only_sql"] == 0 and counts["warn_only_pandas"] == 0, (table, counts)
+
+
+def test_price_outliers_are_judged_within_their_product(built: RunContext) -> None:
+    rules = {r.id: r for r in built.rules}
+    rule = rules["order_items__unit_price__group_outlier"]
+    assert rule.kwargs["group_by"] == "sku" and rule.severity == "warn"
+    assert "order_items__unit_price__outlier" not in rules
 
 
 def test_marts_hold_only_clean_rows(built: RunContext) -> None:
